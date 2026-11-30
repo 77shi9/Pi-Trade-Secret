@@ -230,9 +230,7 @@ class M3ApplyTest(unittest.TestCase):
         invites = [c for c in fake.calls if c[1].endswith("/invite")]
         self.assertEqual(len(invites), 1)
         self.assertEqual(invites[0][2]["roles"], ["write"])
-        self.assertEqual(invites[0][2]["recipients"], [
-            {"@odata.type": "microsoft.graph.sharingRecipient", "email": "b@x.com"}
-        ])
+        self.assertEqual(invites[0][2]["recipients"], [{"email": "b@x.com"}])
         self.assertEqual(summary["ok"], 1)
 
     def test_apply_group_member_removal_uses_digest(self):

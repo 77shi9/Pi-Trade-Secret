@@ -212,8 +212,7 @@ def _execute_operation(op: dict, client: Any, site_url: str,
         invite_url = f"{GRAPH_BASE}/drives/{drive}/items/{item}/invite"
         invite_body = {
             "recipients": [
-                {"@odata.type": "microsoft.graph.sharingRecipient",
-                 "email": r["email"]}
+                {"email": r["email"]}
                 for r in remaining if r.get("email")
             ],
             "requireSignIn": True,

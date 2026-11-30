@@ -1,6 +1,14 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+v7.5 | 2026-11-27 17:30 | invite 请求体修复（纯 email 对象）
+  实证: round 11 —— 3× Graph DELETE 200（含新建文件夹），
+        直接授权自动清理稳定复现；REST 组移除 403 定论（手动层）；
+        链接回退链 DELETE 成功，invite 因 recipients 带 @odata.type
+        被 400 拒绝（invite 端点用纯 {email} 对象）——已修复
+  语义: 三层自动化边界最终定论——授权全自动 / 组手动+深链接 /
+        链接 PATCH+回退链（URL 变化代价已标注）
+
 v7.4 | 2026-11-27 17:00 | 链接收件人自动清理回退链
   新增: update_sharing_link_recipients 自动回退链——
         ① PATCH 收件人（sharingRecipient 格式）
