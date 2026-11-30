@@ -1,6 +1,18 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+v7.0 | 2026-11-27 15:30 | M4 快照与前后对比 + verify 自动快照
+  新增: query/snapshot.py  create / list / diff 三个纯模块接口
+        cli.py snapshot create|list|diff [--email 筛选]
+        verify 每次自动生成 before/after 两个快照（触发: verify:before/after:邮箱）
+  语义: snapshot 按最新扫描的当前状态落盘（append-only）；
+        diff 输出 移除/新增/变化 三类变更集（含邮箱筛选）——
+        前端"清理前后变化"的数据源就绪
+  实证: 生产闭环首次验证（round 06）——手动移除 TS-L2 组员 →
+        verify 复扫检出 real_group_memberships 1→0
+  修复: verify 残留详情不再列系统组（不可操作项）
+  测试: 43 个全过（含快照/对比/verify 集成）
+
 v6.0 | 2026-11-27 15:00 | 运行模型定稿 + 项目结构重整
   模型: 三层执行（用户确认）——层1 只读闭环今天可用；
         层2 文件/链接自动清除待管理员同意 Files.ReadWrite；

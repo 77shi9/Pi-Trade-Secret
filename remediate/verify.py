@@ -38,6 +38,7 @@ def _details(report: dict) -> dict:
         ],
         "group_memberships": [
             m["group_name"] for m in report["site_group_memberships"]
+            if not m["is_system"]  # system groups are not actionable residual
         ],
         "links": [
             f"{l['root_path']} {l['link_type']}/{l['link_scope']}"
@@ -54,15 +55,29 @@ def verify_user(site_url: str, db_path: str, email: str,
     try:
         before_report = query_grants(conn, email)
         before = _footprint(before_report)
+        # snapshot the pre-state so the verify window can be diffed later
+        try:
+            from query.snapshot import create_snapshot
+            before_snapshot = create_snapshot(conn, trigger=f"verify:before:{email}")
+        except Exception as error:
+            before_snapshot = None
+            LOGGER.warning("[VERIFY] before-snapshot failed: %s", error)
     finally:
         conn.close()
 
     scan_stats = run_scan(site_url, db_path, session=session, client=client)
 
     conn = connect(db_path)
+    init_schema(conn)
     try:
         after_report = query_grants(conn, email)
         after = _footprint(after_report)
+        try:
+            from query.snapshot import create_snapshot
+            after_snapshot = create_snapshot(conn, trigger=f"verify:after:{email}")
+        except Exception as error:
+            after_snapshot = None
+            LOGGER.warning("[VERIFY] after-snapshot failed: %s", error)
     finally:
         conn.close()
 
@@ -76,6 +91,8 @@ def verify_user(site_url: str, db_path: str, email: str,
         "scan": {"run_id": scan_stats.get("run_id"),
                  "status": scan_stats.get("status"),
                  "requests": scan_stats.get("requests", {}).get("total")},
+        "before_snapshot_id": before_snapshot["snapshot_id"] if before_snapshot else None,
+        "after_snapshot_id": after_snapshot["snapshot_id"] if after_snapshot else None,
         "after_details": _details(after_report),
     }
     LOGGER.info("[VERIFY] %s residual=%s after=%s",

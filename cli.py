@@ -360,6 +360,60 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_snapshot(args: argparse.Namespace) -> int:
+    """create / list / diff — all logic lives in query.snapshot."""
+    db_path = Path(args.db)
+    if not db_path.exists():
+        print(f"数据库不存在: {db_path}（先运行 scan）")
+        return 1
+    conn = connect(db_path)
+    init_schema(conn)
+    try:
+        from query.snapshot import create_snapshot, diff_snapshots, list_snapshots
+
+        if args.action == "create":
+            result = create_snapshot(conn, trigger=args.trigger)
+            print(f"快照 #{result['snapshot_id']} 已创建  "
+                  f"{result['created_at']}  数据源扫描 {result['source_run_id']}  "
+                  f"{result['row_count']} 行 (触发: {result['trigger']})")
+            return 0
+
+        if args.action == "list":
+            snapshots = list_snapshots(conn)
+            if not snapshots:
+                print("（尚无快照）")
+                return 0
+            for s in snapshots:
+                print(f"#{s['snapshot_id']:<4}{s['created_at']}  "
+                      f"扫描 {s['source_run_id']}  {s['row_count']} 行  触发: {s['trigger']}")
+            return 0
+
+        # diff
+        result = diff_snapshots(conn, args.a, args.b, email=args.email)
+        print(f"对比      #{result['a']['snapshot_id']} ({result['a']['created_at']}) "
+              f"→ #{result['b']['snapshot_id']} ({result['b']['created_at']})")
+        if result["email_filter"]:
+            print(f"筛选      {result['email_filter']}")
+        print(f"摘要      移除 {result['summary']['removed']} / "
+              f"新增 {result['summary']['added']} / 变化 {result['summary']['changed']}")
+        for r in result["removed"]:
+            who = r["principal_email"] or r["principal_key"]
+            print(f"  [移除] {r['grant_kind']:<16}{r['object_path']}  {who}  {r['roles'] or ''}")
+        for r in result["added"]:
+            who = r["principal_email"] or r["principal_key"]
+            print(f"  [新增] {r['grant_kind']:<16}{r['object_path']}  {who}  {r['roles'] or ''}")
+        for c in result["changed"]:
+            b, a = c["before"], c["after"]
+            print(f"  [变化] {b['grant_kind']:<16}{b['object_path']}  "
+                  f"{b['principal_key']}  {b['roles']} → {a['roles']}")
+        return 0
+    except ValueError as error:
+        print(str(error))
+        return 1
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -407,6 +461,16 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("site_url")
     verify_parser.add_argument("--db", default=str(DEFAULT_DB))
     verify_parser.set_defaults(func=cmd_verify)
+
+    snapshot_parser = sub.add_parser("snapshot", help="权限状态快照：create / list / diff")
+    snapshot_parser.add_argument("action", choices=["create", "list", "diff"])
+    snapshot_parser.add_argument("--db", default=str(DEFAULT_DB))
+    snapshot_parser.add_argument("--trigger", default="manual",
+                                 help="create 时的触发说明（如 '清理 xuguifang 前'）")
+    snapshot_parser.add_argument("--a", type=int, default=None, help="diff 基准快照 ID")
+    snapshot_parser.add_argument("--b", type=int, default=None, help="diff 目标快照 ID")
+    snapshot_parser.add_argument("--email", default=None, help="diff 时按邮箱筛选")
+    snapshot_parser.set_defaults(func=cmd_snapshot)
 
     args = parser.parse_args(argv)
     return args.func(args)
