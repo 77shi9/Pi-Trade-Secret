@@ -137,6 +137,10 @@ class ScannerFlowTest(unittest.TestCase):
         self.assertEqual(stats["requests"]["total"], 12)
         self.assertEqual(stats["requests"]["graph_path_lookup"], 1)
         self.assertEqual(stats["permission_reads"], 2)
+        # per-stage wall-clock timing is persisted for cross-run comparison
+        self.assertIn("stage_seconds", stats)
+        self.assertIn("file_enumeration", stats["stage_seconds"])
+        self.assertIn("permissions", stats["stage_seconds"])
         # grants: web(reader) + lib(TS Owners) + sub(writer); links: web(org) + sub(users)
         self.assertEqual(stats["grants"]["role_assignment_rows"], 3)
         self.assertEqual(stats["grants"]["sharing_link_rows"], 2)

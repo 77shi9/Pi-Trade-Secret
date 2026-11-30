@@ -34,6 +34,20 @@ from store.schema import connect, init_schema
 
 LOGGER = logging.getLogger("s3scope.scanner")
 
+STAGE_LABELS = {
+    "graph_site": "graph_site",
+    "graph_drives": "graph_drives",
+    "graph_drive_root": "graph_drive_root",
+    "graph_delta": "id_map",
+    "graph_path_lookup": "id_map",
+    "graph_permissions": "permissions",
+    "sp_web": "site_info",
+    "sp_list": "libraries",
+    "sp_items": "file_enumeration",
+    "sp_groups": "groups",
+    "sp_group_users": "groups",
+}
+
 
 def _classify(url: str) -> str:
     if "/root/delta" in url:
@@ -62,19 +76,29 @@ def _classify(url: str) -> str:
 
 
 class CountingClient:
-    """Wraps ScHttpClient (or any client) and counts requests per category."""
+    """Wraps ScHttpClient (or any client) and counts requests per category,
+    accumulating wall-clock time per category (persisted to scan stats so
+    stage costs are comparable across runs — e.g. before/after v9.0)."""
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
         self.counts: Counter[str] = Counter()
+        self.elapsed: Counter[str] = Counter()
+
+    def _timed(self, category: str, call):
+        self.counts[category] += 1
+        started = time.perf_counter()
+        result = call()
+        self.elapsed[category] += time.perf_counter() - started
+        return result
 
     def get_json(self, url: str, **kwargs: Any) -> Any:
-        self.counts[_classify(url)] += 1
-        return self._inner.get_json(url, **kwargs)
+        return self._timed(_classify(url), lambda: self._inner.get_json(url, **kwargs))
 
     def pages(self, url: str, **kwargs: Any):
+        category = _classify(url)
         for page in self._inner.pages(url, **kwargs):
-            self.counts[_classify(url)] += 1
+            self.counts[category] += 1
             yield page
 
     @property
@@ -216,6 +240,14 @@ def run_scan(site_url: str, db_path: str | Path, *,
                                 if total_objects else 0.0,
             "permission_reads": counting.counts.get("graph_permissions", 0),
             "requests": {**dict(counting.counts), "total": counting.total},
+            "stage_seconds": {
+                "file_enumeration": round(counting.elapsed.get("file_enumeration", 0), 2),
+                "permissions": round(counting.elapsed.get("permissions", 0), 2),
+                "id_map": round(counting.elapsed.get("id_map", 0), 2),
+                "groups": round(counting.elapsed.get("groups", 0), 2),
+                "other": round(sum(v for k, v in counting.elapsed.items()
+                                   if k not in STAGE_LABELS), 2),
+            },
             "grants": {
                 "role_assignment_rows": grant_rows,
                 "sharing_link_rows": link_rows,
