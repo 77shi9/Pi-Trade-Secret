@@ -268,6 +268,20 @@ def init_schema(conn: sqlite3.Connection) -> dict:
             "migrated_from": migrated_from}
 
 
+def get_latest_full_run(conn: sqlite3.Connection) -> str | None:
+    """Public interface: run_id of the latest successful-ish full scan.
+
+    All "current state" queries filter on this run_id, so callers must not
+    reimplement the ordering (started_at DESC, rowid DESC = stable even for
+    same-second runs).
+    """
+    row = conn.execute(
+        "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
+        "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+    ).fetchone()
+    return row["run_id"] if row else None
+
+
 def schema_status(conn: sqlite3.Connection) -> dict:
     """Read-only schema inventory (tables + row counts + user_version)."""
     tables = {}

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from query.offboarding import _latest_run_id
+from store.schema import get_latest_full_run
 
 _CURRENT_TABLES: tuple[tuple[str, str], ...] = (
     # (table, stale predicate column) — current-state tables, no FK between them
@@ -53,7 +53,7 @@ def prune_snapshots(conn: sqlite3.Connection, keep: int = 10) -> dict:
 
 def prune_stale(conn: sqlite3.Connection) -> dict:
     """Delete current-state rows not seen in the latest full scan."""
-    latest = _latest_run_id(conn)
+    latest = get_latest_full_run(conn)
     if not latest:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
     removed: dict[str, int] = {}

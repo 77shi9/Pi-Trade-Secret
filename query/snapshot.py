@@ -20,7 +20,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from query.offboarding import _latest_run_id
+from store.schema import get_latest_full_run
 
 _GRANTS_SQL = """
 SELECT ra.scope_id, ps.root_path, ps.scope_type, ra.principal_key,
@@ -54,7 +54,7 @@ ORDER BY ps.root_path, sl.link_id
 
 def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual") -> dict:
     """Copy the current grant state (as of the latest scan) into a snapshot."""
-    latest = _latest_run_id(conn)
+    latest = get_latest_full_run(conn)
     if not latest:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
     site_row = conn.execute(

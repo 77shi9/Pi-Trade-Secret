@@ -26,12 +26,9 @@ def _is_system_group(group_name: str) -> bool:
 
 
 def _latest_run_id(conn: sqlite3.Connection) -> str | None:
-    """The latest full scan — queries reflect current state as of this run."""
-    row = conn.execute(
-        "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
-        "ORDER BY started_at DESC, rowid DESC LIMIT 1"
-    ).fetchone()
-    return row["run_id"] if row else None
+    """Deprecated alias; use store.schema.get_latest_full_run."""
+    from store.schema import get_latest_full_run
+    return get_latest_full_run(conn)
 
 
 def query_grants(conn: sqlite3.Connection, email: str) -> dict:
