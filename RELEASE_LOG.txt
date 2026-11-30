@@ -1,6 +1,15 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+v7.4 | 2026-11-27 17:00 | 链接收件人自动清理回退链
+  新增: update_sharing_link_recipients 自动回退链——
+        ① PATCH 收件人（sharingRecipient 格式）
+        ② 400 则自动转 DELETE 链接 + POST invite 重建（仅剩收件人，
+           requireSignIn+sendInvitation=false，roles 由链接类型映射）
+        失败不再中止，每步入审计
+  里程碑: round 10 —— xuguifang 完整清权闭环走通，residual=False，
+        第一个零残留案例（自动清授权 + 手动清链接/组 + verify/diff 留痕）
+
 v7.3 | 2026-11-27 16:30 | 链接收件人 PATCH 格式修复 + 自动清理实证
   实证: round 09 —— Graph DELETE 真实 permission_id 两项全 200，
         直接授权自动清理打通，无需管理员同意（用户判断正确）；

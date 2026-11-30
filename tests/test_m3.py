@@ -15,7 +15,11 @@ from tests.test_m1_scanner import FakeClient
 
 
 class FakeApplyClient:
-    """Records write calls; serves the contextinfo digest."""
+    """Records write calls; serves the contextinfo digest.
+
+    patch_json raises 400 like the real tenant (link recipients cannot be
+    updated via PATCH), exercising the revoke+re-invite fallback.
+    """
 
     def __init__(self):
         self.calls = []
@@ -28,6 +32,8 @@ class FakeApplyClient:
         self.calls.append(("POST", url, body))
         if url.endswith("/_api/contextinfo"):
             return {"d": {"GetContextWebInformation": {"FormDigestValue": "DIGEST-123"}}}
+        if url.endswith("/invite"):
+            return {"value": [{"id": "new-link-1"}]}
         return None
 
     def delete(self, url, **kwargs):
@@ -36,7 +42,8 @@ class FakeApplyClient:
 
     def patch_json(self, url, body, **kwargs):
         self.calls.append(("PATCH", url, body))
-        return None
+        from core.http import RequestError
+        raise RequestError(400, url, "invalidRequest")
 
 
 class M3PlanTest(unittest.TestCase):
@@ -212,14 +219,20 @@ class M3ApplyTest(unittest.TestCase):
                                    client=fake, apply_changes=True)
         finally:
             conn.close()
+        # strategy 1: PATCH rejected -> strategy 2: DELETE + invite
         patches = [c for c in fake.calls if c[0] == "PATCH"]
         self.assertEqual(len(patches), 1)
-        url, body = patches[0][1], patches[0][2]
-        self.assertIn("/drives/DRIVE1/items/g_sub/permissions/p5", url)
-        self.assertEqual(body["recipients"], [
+        self.assertEqual(patches[0][2]["recipients"], [
             {"@odata.type": "microsoft.graph.sharingRecipient", "email": "b@x.com"}
         ])
-        self.assertNotIn("roles", body)  # link permissions: roles are immutable
+        deletes = [c for c in fake.calls if c[0] == "DELETE"]
+        self.assertTrue(any("/permissions/p5" in c[1] for c in deletes))
+        invites = [c for c in fake.calls if c[1].endswith("/invite")]
+        self.assertEqual(len(invites), 1)
+        self.assertEqual(invites[0][2]["roles"], ["write"])
+        self.assertEqual(invites[0][2]["recipients"], [
+            {"@odata.type": "microsoft.graph.sharingRecipient", "email": "b@x.com"}
+        ])
         self.assertEqual(summary["ok"], 1)
 
     def test_apply_group_member_removal_uses_digest(self):

@@ -185,19 +185,56 @@ def _execute_operation(op: dict, client: Any, site_url: str,
 
     if name == "update_sharing_link_recipients":
         drive, item, permission = op["graph_drive_id"], op["graph_item_id"], op["link_id"]
-        url = f"{GRAPH_BASE}/drives/{drive}/items/{item}/permissions/{permission}"
-        # Graph requires the sharingRecipient @odata.type on each recipient
-        # and does not accept a roles change on link permissions.
-        recipients = [
-            {"@odata.type": "microsoft.graph.sharingRecipient",
-             "email": r["email"]}
-            for r in op["remaining_recipients"] if r.get("email")
-        ]
-        body = {"recipients": recipients}
+        base_url = f"{GRAPH_BASE}/drives/{drive}/items/{item}/permissions/{permission}"
+        remaining = op["remaining_recipients"]
+        roles = op.get("roles") or ["read"]
+
+        # Strategy 1: PATCH recipients (sharingRecipient @odata.type)
+        body = {"recipients": [
+            {"@odata.type": "microsoft.graph.sharingRecipient", "email": r["email"]}
+            for r in remaining if r.get("email")
+        ]}
         request_json = json.dumps(body, ensure_ascii=False)
-        client.patch_json(url, body)
-        return 200, {"method": "PATCH", "url": url, "request_json": request_json,
-                     "response_excerpt": request_json}
+        try:
+            client.patch_json(base_url, body)
+            return 200, {"method": "PATCH", "url": base_url,
+                         "request_json": request_json,
+                         "response_excerpt": "recipients updated via PATCH"}
+        except RequestError as error:
+            if error.status != 400:
+                raise
+            LOGGER.warning("[APPLY] PATCH recipients rejected (%s); "
+                           "falling back to revoke + re-invite", error.status)
+
+        # Strategy 2: revoke the link, then re-invite the remaining recipients
+        # (new link id/URL; the removed user loses access either way)
+        client.delete(base_url)
+        invite_url = f"{GRAPH_BASE}/drives/{drive}/items/{item}/invite"
+        invite_body = {
+            "recipients": [
+                {"@odata.type": "microsoft.graph.sharingRecipient",
+                 "email": r["email"]}
+                for r in remaining if r.get("email")
+            ],
+            "requireSignIn": True,
+            "sendInvitation": False,
+            "roles": roles,
+        }
+        invite_json = json.dumps(invite_body, ensure_ascii=False)
+        response = client.post_json(invite_url, invite_body)
+        new_link_id = None
+        if isinstance(response, dict):
+            value = response.get("value")
+            if isinstance(value, list) and value and isinstance(value[0], dict):
+                new_link_id = value[0].get("id")
+        detail = {
+            "method": "DELETE+POST invite", "url": invite_url,
+            "request_json": invite_json,
+            "response_excerpt": f"new permission id: {new_link_id}" if new_link_id
+                                else json.dumps(response, ensure_ascii=False)[:200],
+            "new_link_id": new_link_id,
+        }
+        return 200, detail
 
     if name == "revoke_sharing_link":
         if op.get("method") == "graph":
