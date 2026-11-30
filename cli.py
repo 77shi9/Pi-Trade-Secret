@@ -368,9 +368,23 @@ def cmd_verify(args: argparse.Namespace) -> int:
         print(f"数据库不存在: {db_path}（先运行 scan）")
         return 1
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
-    from remediate.verify import verify_user
+    conn = connect(db_path)
+    init_schema(conn)
+    try:
+        site_url = args.site_url
+        if not site_url:
+            last_run = conn.execute(
+                "SELECT site_url FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1"
+            ).fetchone()
+            site_url = (last_run["site_url"] if last_run else "") or ""
+        if not site_url:
+            print("无法确定站点 URL（数据库无扫描记录，请显式传入）")
+            return 1
+        from remediate.verify import verify_user
 
-    result = verify_user(args.site_url, str(db_path), args.email)
+        result = verify_user(site_url, str(db_path), args.email)
+    finally:
+        conn.close()
     print("=" * 64)
     print(f"验证        {result['email']}")
     print(f"清除前      {result['before']}")
@@ -446,6 +460,35 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def cmd_prune(args: argparse.Namespace) -> int:
+    """Maintenance: prune snapshots and stale rows (history stays in snapshots)."""
+    db_path = Path(args.db)
+    if not db_path.exists():
+        print(f"数据库不存在: {db_path}")
+        return 1
+    conn = connect(db_path)
+    init_schema(conn)
+    try:
+        from store.maintenance import prune_snapshots, prune_stale
+
+        result = prune_snapshots(conn, keep=args.keep_snapshots)
+        print(f"快照清理    移除 {result['removed_snapshots']} 个，"
+              f"保留 {result['remaining_snapshots']} 个（保留最近 {args.keep_snapshots} 个）")
+        if not args.snapshots_only:
+            stale = prune_stale(conn)
+            print(f"陈旧行清理  删除 {stale['total']} 行"
+                  f"（非最新扫描的对象/授权/链接/组，历史已在快照中）")
+            for table, count in stale["removed"].items():
+                if count:
+                    print(f"  {table:<24}{count}")
+        return 0
+    except ValueError as error:
+        print(str(error))
+        return 1
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -503,6 +546,14 @@ def main(argv: list[str] | None = None) -> int:
     snapshot_parser.add_argument("--b", type=int, default=None, help="diff 目标快照 ID")
     snapshot_parser.add_argument("--email", default=None, help="diff 时按邮箱筛选")
     snapshot_parser.set_defaults(func=cmd_snapshot)
+
+    prune_parser = sub.add_parser("prune", help="维护：清理旧快照与已删除对象的残留行")
+    prune_parser.add_argument("--db", default=str(DEFAULT_DB))
+    prune_parser.add_argument("--keep-snapshots", type=int, default=10,
+                              help="保留最近 N 个快照（默认 10）")
+    prune_parser.add_argument("--snapshots-only", action="store_true",
+                              help="只清理快照，不动陈旧行")
+    prune_parser.set_defaults(func=cmd_prune)
 
     args = parser.parse_args(argv)
     return args.func(args)

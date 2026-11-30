@@ -156,14 +156,26 @@ def _row_state(row: dict) -> tuple:
 
 
 def _matches_email(row: dict, email: str) -> bool:
+    """Whether one snapshot row belongs to the given person.
+
+    Identity sources, in order: principal_email, principal_key
+    ('user:<email>'), and for sharing links the recipient list in detail.
+    NOTE: rows must never match unconditionally — group rows carry a
+    specific member via principal_key.
+    """
     email = email.strip().lower()
     if str(row.get("principal_email") or "").strip().lower() == email:
         return True
-    detail = row.get("detail") or {}
-    if email in json.dumps(detail, ensure_ascii=False).lower():
+    principal_key = str(row.get("principal_key") or "").strip().lower()
+    if principal_key == f"user:{email}":
         return True
-    if row["grant_kind"] == "site_group":
-        return True  # group rows match their member via principal_key already
+    if row["grant_kind"] == "sharing_link":
+        for recipient in (row.get("detail") or {}).get("recipients") or []:
+            user = recipient.get("user") if isinstance(recipient, dict) else None
+            if isinstance(user, dict) and \
+                    str(user.get("email") or "").strip().lower() == email:
+                return True
+        return False
     return False
 
 

@@ -96,8 +96,9 @@ def execute_plan(plan: dict, conn: sqlite3.Connection, site_url: str,
         if not apply_changes or name.startswith("skip_") or name.startswith("review_"):
             if name.startswith("skip_") or name.startswith("review_"):
                 skipped += 1
-            mode = "DRY-RUN" if apply_changes else "DRY-RUN"
-            print(f"  {index:>3}. [{mode}] {name:<34} {target} "
+            is_skip = name.startswith("skip_") or name.startswith("review_")
+            label = "SKIP" if (apply_changes and is_skip) else "DRY-RUN"
+            print(f"  {index:>3}. [{label:<7}] {name:<34} {target} "
                   f"{op.get('note') or op.get('roles') or ''}")
             continue
 
