@@ -23,7 +23,7 @@ GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 DELTA_PAGE_SIZE = 200
 
 
-def build_drive_maps(client: Any, libraries: list[dict]) -> dict[str, dict[str, str]]:
+def build_drive_maps(client: Any, libraries: list[dict], progress=None) -> dict[str, dict[str, str]]:
     """Path -> Graph item id map per drive (one paged delta per library)."""
     maps: dict[str, dict[str, str]] = {}
     for lib in libraries:
@@ -35,6 +35,8 @@ def build_drive_maps(client: Any, libraries: list[dict]) -> dict[str, dict[str, 
         )
         try:
             for page in client.pages(delta_url):
+                if progress is not None:
+                    progress.delta_page(len(entries(page)))
                 for entry in entries(page):
                     if not isinstance(entry, dict):
                         continue
@@ -89,7 +91,8 @@ def _path_lookup(client: Any, drive_id: str, root_path: str, path: str) -> str |
 
 def expand_unique_items(client: Any, library: dict, items: list[dict],
                         path_to_id: dict[str, str],
-                        errors: list[dict]) -> list[tuple[dict, list[dict], str]]:
+                        errors: list[dict], progress=None
+                        ) -> list[tuple[dict, list[dict], str]]:
     """Fetch permissions for each unique item of one library.
 
     Returns [(item, parsed_permissions, graph_item_id)] plus errors for
@@ -98,9 +101,10 @@ def expand_unique_items(client: Any, library: dict, items: list[dict],
     results: list[tuple[dict, list[dict], str]] = []
     drive_id = library["drive_id"]
     root_path = library.get("root_path") or ""
-    for item in items:
-        if not item["unique_flag"]:
-            continue
+    unique_items = [item for item in items if item["unique_flag"]]
+    if progress is not None:
+        progress.permissions_start(library["title"], len(unique_items))
+    for item in unique_items:
         graph_id = path_to_id.get(item["path"])
         if not graph_id:
             # delta missed this item; fall back to the path lookup endpoint
@@ -117,5 +121,7 @@ def expand_unique_items(client: Any, library: dict, items: list[dict],
             errors.append({"stage": "phase2", "target": item["path"], "error": str(error)})
             LOGGER.error("[SCAN] permissions for %s failed: %s", item["path"], error)
             continue
+        if progress is not None:
+            progress.permission_done(library["title"], item["path"])
         results.append((item, permissions, str(graph_id)))
     return results

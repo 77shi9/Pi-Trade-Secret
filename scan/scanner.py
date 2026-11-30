@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 from core.auth import TokenSession
 from core.http import ScHttpClient
 from scan import discovery, expansion
+from scan.progress import ProgressReporter
 from scan.persist import RunWriter
 from store.schema import connect, init_schema
 
@@ -108,7 +109,8 @@ class CountingClient:
 
 def run_scan(site_url: str, db_path: str | Path, *,
              session: TokenSession | None = None,
-             client: Any | None = None) -> dict:
+             client: Any | None = None,
+             progress: ProgressReporter | None = None) -> dict:
     """Run a full two-phase scan and persist the governance baseline."""
     started = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -117,12 +119,13 @@ def run_scan(site_url: str, db_path: str | Path, *,
     session = session or TokenSession()
     inner_client = client or ScHttpClient(session)
     counting = CountingClient(inner_client)
+    progress = progress or ProgressReporter()
 
     conn = connect(db_path)
     try:
         init_schema(conn)
         site_url = site_url.rstrip("/")
-        result = discovery.discover(counting, site_url)
+        result = discovery.discover(counting, site_url, progress=progress)
 
         writer = RunWriter(conn, run_id, "scope_full", result["site_id"],
                            site_url, result["graph_site_id"])
@@ -139,7 +142,8 @@ def run_scan(site_url: str, db_path: str | Path, *,
 
         # ---- Phase 2: expansion of unique scopes only -------------------------
         errors: list[dict] = list(result["errors"])
-        drive_maps = expansion.build_drive_maps(counting, result["libraries"])
+        drive_maps = expansion.build_drive_maps(counting, result["libraries"],
+                                                progress=progress)
         site_grants: dict[tuple, dict] = {}
         site_links: dict[tuple, dict] = {}
         link_rows = 0
@@ -184,7 +188,8 @@ def run_scan(site_url: str, db_path: str | Path, *,
 
             items = result["items"].get(library["list_guid"], [])
             unique_results = expansion.expand_unique_items(
-                counting, library, items, drive_maps.get(library["drive_id"], {}), errors
+                counting, library, items, drive_maps.get(library["drive_id"], {}), errors,
+                progress=progress
             )
             for item, permissions, graph_id in unique_results:
                 item_scope = f"item:{library['list_guid']}:{item['item_id']}"
@@ -260,6 +265,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
         status = "partial" if errors else "success"
         completed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         writer.finalize(stats, errors, status=status, completed_at=completed_at)
+        progress.done(total_objects, total_unique, counting.total)
         stats["run_id"] = run_id
         stats["status"] = status
         stats["db_path"] = str(db_path)
