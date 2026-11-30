@@ -186,7 +186,14 @@ def _execute_operation(op: dict, client: Any, site_url: str,
     if name == "update_sharing_link_recipients":
         drive, item, permission = op["graph_drive_id"], op["graph_item_id"], op["link_id"]
         url = f"{GRAPH_BASE}/drives/{drive}/items/{item}/permissions/{permission}"
-        body = {"recipients": op["remaining_recipients"], "roles": op.get("roles") or ["read"]}
+        # Graph requires the sharingRecipient @odata.type on each recipient
+        # and does not accept a roles change on link permissions.
+        recipients = [
+            {"@odata.type": "microsoft.graph.sharingRecipient",
+             "email": r["email"]}
+            for r in op["remaining_recipients"] if r.get("email")
+        ]
+        body = {"recipients": recipients}
         request_json = json.dumps(body, ensure_ascii=False)
         client.patch_json(url, body)
         return 200, {"method": "PATCH", "url": url, "request_json": request_json,

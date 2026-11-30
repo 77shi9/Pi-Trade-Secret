@@ -216,7 +216,10 @@ class M3ApplyTest(unittest.TestCase):
         self.assertEqual(len(patches), 1)
         url, body = patches[0][1], patches[0][2]
         self.assertIn("/drives/DRIVE1/items/g_sub/permissions/p5", url)
-        self.assertEqual(body["recipients"], [{"email": "b@x.com"}])
+        self.assertEqual(body["recipients"], [
+            {"@odata.type": "microsoft.graph.sharingRecipient", "email": "b@x.com"}
+        ])
+        self.assertNotIn("roles", body)  # link permissions: roles are immutable
         self.assertEqual(summary["ok"], 1)
 
     def test_apply_group_member_removal_uses_digest(self):
