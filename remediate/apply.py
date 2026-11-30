@@ -114,11 +114,16 @@ def execute_plan(plan: dict, conn: sqlite3.Connection, site_url: str,
             print(f"  {index:>3}. [OK    ] {name:<34} {target} (HTTP {status})")
         except Exception as error:
             status = getattr(error, "status", None)
+            hint = ""
+            if status == 403:
+                hint = "（403=令牌无写作用域，需要管理员同意 Files.ReadWrite）"
+            elif status == 400:
+                hint = "（400=请求参数/格式问题，权限可能已通过——检查 id 有效性）"
             failed.append({"op": name, "target": target, "error": str(error)})
             _audit(conn, operation_id, target_email, op, dry_run=False, result="failed",
                    http_method=None, url=None, response_status=status,
                    error=str(error))
-            print(f"  {index:>3}. [FAILED] {name:<34} {target} — {error}")
+            print(f"  {index:>3}. [FAILED] {name:<34} {target} — {error}{hint}")
 
     if apply_changes:
         conn.commit()
