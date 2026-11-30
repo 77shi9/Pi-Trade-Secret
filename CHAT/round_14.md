@@ -35,3 +35,78 @@ git pull    # 同步 v8.1（模块独立性修正）
 （写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 14 回复"` → `git push`）
 
+
+---
+
+## 补充：正式数据库扫描命令（只建清单，不做清理）
+
+### 第 0 步：同步 + 清理旧数据（可选）
+
+```powershell
+cd C:\Python_Projects\Pi\Pi-Trade-Secret
+git pull
+
+# 可选：清理旧快照/测试数据（保留最近 10 个快照 + 删陈旧行）
+python cli.py prune
+
+# 若想要全新空白底账：直接删除 data\governance.sqlite3 重新开始
+```
+
+### 第 1 步：正式扫描（建立权限底账）
+
+```powershell
+python cli.py scan https://danfoss.sharepoint.com/sites/TradeSecret
+```
+
+检查点：
+- `状态 success`（不是 partial）
+- `对象 119 个 / 独立作用域 9+ 个`（新建过文件夹则数字更大）
+- `权限读取 = 独立作用域数`（多扫了继承对象就是 bug）
+- 耗时 ~30 秒，错误 0
+
+### 第 2 步：固化基线快照
+
+```powershell
+python cli.py snapshot create --trigger "正式底账 v1 - 2026-11-30"
+python cli.py snapshot list
+```
+
+检查点：快照行数 ≈ 授权行数 + 组成员数 + 链接数（约 80~90 行）。
+这是"清理前后对比"的起点。
+
+### 第 3 步：抽检验证数据质量
+
+```powershell
+python cli.py status
+
+# 抽查成员（与 SharePoint 网页人工比对）
+python cli.py query yong.hu@danfoss.com
+python cli.py query zhangzhifeng@danfoss.com
+
+# 文本转储（留档 + 推给 Pi）
+python cli.py dump > results\formal_scan_dump.txt
+```
+
+检查点：query 结果与网页实际权限人工比对——重点核对一个"应该有权限"
+和一个"应该没有权限"的成员。
+
+### 第 4 步：推回结果
+
+```powershell
+git add results\formal_scan_dump.txt
+git commit -m "正式底账扫描结果"
+git push
+```
+
+### 明确不做（本次只建清单）
+
+| 命令 | 本次为何不用 |
+| --- | --- |
+| plan / apply | 权限清理——本次只建清单 |
+| verify | 会触发复扫（留给以后清权后用） |
+
+### 数据去向
+
+全部落在 `data\governance.sqlite3`（本地，不入 git）：
+objects 表 119 个文件全路径、9 个作用域的全部授权、组成员、链接收件人。
+这是后续前端和任何清权动作的唯一数据源。
