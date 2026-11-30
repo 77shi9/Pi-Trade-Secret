@@ -16,6 +16,10 @@ import logging
 import sys
 from pathlib import Path
 
+# Windows GBK consoles cannot print some Unicode; keep output ASCII-safe
+if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
+    sys.stdout.reconfigure(errors="replace")
+
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
@@ -285,6 +289,34 @@ def cmd_plan(args: argparse.Namespace) -> int:
             print(f"        手动入口: {links['item_url']}")
     print("=" * 64)
     print("提示: 无写权限时，按『手动入口』链接在浏览器执行；完成后运行 verify 验证零残留")
+
+    # ---- action guide: the one-glance section ---------------------------
+    actionable = [op for op in plan["operations"]
+                  if op["op"] not in ("skip_system_group", "skip_m365_group_manual",
+                                       "review_link_owner")]
+    if actionable:
+        print()
+        print("#" * 64)
+        print(f"[行动指南] 目标: {plan['target_email']}")
+        print("#" * 64)
+        print("按顺序打开下面的链接，每页内找到该成员的授权并移除:")
+        print()
+        for i, op in enumerate(actionable, 1):
+            links = op.get("ui_links") or {}
+            best = (links.get("permission_page_filtered")
+                    or links.get("permission_page")
+                    or links.get("group_page") or links.get("item_url"))
+            filtered = "已按人员过滤" if links.get("permission_page_filtered") else "页面内搜索邮箱"
+            note = op.get("note") or ""
+            print(f"  [{i}] {op.get('path') or op.get('group')}")
+            print(f"      操作: 移除其 {op.get('roles') or '成员身份'}"
+                  + (f" ({note})" if note else ""))
+            print(f"      → {best}   ({filtered})")
+            print()
+        print("全部完成后执行:")
+        print(f"  python cli.py verify {plan['target_email']} {plan.get('site_url', '')}")
+        print("  python cli.py snapshot diff --email " + plan["target_email"])
+        print("#" * 64)
 
     out = Path(args.out) if args.out else Path("plans") / f"{plan['operation_id']}.json"
     out.parent.mkdir(parents=True, exist_ok=True)

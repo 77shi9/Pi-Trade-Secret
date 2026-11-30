@@ -1,6 +1,14 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+v7.1 | 2026-11-27 16:00 | plan 行动指南 + 人员过滤深链接
+  新增: plan 输出末尾的 [行动指南] 段——只列需动手的操作，
+        每项一条最优链接 + 页内操作说明 + 收尾命令
+  升级: 权限页链接带 userFilter 参数（打开即按目标人员过滤，免翻找）
+  修复: Windows GBK 控制台 Unicode 安全（errors=replace）
+  反馈: round 07 实证用户手动清 Test_Permission.docx 后
+        verify/diff 均精确检出（3→2 授权，diff 移除1行）
+
 v7.0 | 2026-11-27 15:30 | M4 快照与前后对比 + verify 自动快照
   新增: query/snapshot.py  create / list / diff 三个纯模块接口
         cli.py snapshot create|list|diff [--email 筛选]

@@ -90,10 +90,12 @@ class M3PlanTest(unittest.TestCase):
         self.assertEqual(op["graph_drive_id"], "DRIVE1")
         self.assertEqual(op["graph_item_id"], "g_sub")
         self.assertEqual(op["graph_permission_id"], "p4")
-        # manual deep links are always present
+        # manual deep links are always present, filtered to the person
         links = op["ui_links"]
         self.assertIn("/_layouts/15/user.aspx", links["permission_page"])
         self.assertIn("LISTITEM", links["permission_page"])
+        self.assertIn("userFilter=writer%40danfoss.com",
+                      links["permission_page_filtered"])
         self.assertEqual(links["item_url"].endswith("/sub"), True)
 
     def test_plan_group_member_has_group_page_link(self):

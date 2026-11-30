@@ -34,11 +34,13 @@ def _host_root(site_url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _ui_links(site_url: str, scope: dict, object_ids: dict) -> dict:
+def _ui_links(site_url: str, scope: dict, object_ids: dict,
+              email: str | None = None) -> dict:
     """Clickable browser pages for manual execution of each operation.
 
     Even without any write consent, the site owner can perform every action
-    in the browser; these links land directly on the right page.
+    in the browser; these links land directly on the right page, pre-filtered
+    to the exact item and, when email is given, to the exact person.
     """
     links: dict[str, str] = {}
     if not site_url:
@@ -51,10 +53,15 @@ def _ui_links(site_url: str, scope: dict, object_ids: dict) -> dict:
         links["item_url"] = _host_root(site_url) + quote(str(root_path), safe="/")
     if item_id and list_id:
         encoded_list = quote("{" + str(list_id) + "}", safe="")
+        obj = f"{encoded_list},{item_id},LISTITEM"
         links["permission_page"] = (
-            f"{site_url}/_layouts/15/user.aspx?"
-            f"obj={encoded_list},{item_id},LISTITEM&List={encoded_list}"
+            f"{site_url}/_layouts/15/user.aspx?obj={obj}&List={encoded_list}"
         )
+        if email:
+            links["permission_page_filtered"] = (
+                f"{site_url}/_layouts/15/user.aspx?obj={obj}&List={encoded_list}"
+                f"&userFilter={quote(email, safe='')}&p=true"
+            )
     elif list_id:
         encoded_list = quote("{" + str(list_id) + "}", safe="")
         links["permission_page"] = (
@@ -129,7 +136,7 @@ def build_plan(conn: sqlite3.Connection, email: str,
             "graph_drive_id": drive,
             "graph_item_id": item,
             "graph_permission_id": permission_id,
-            "ui_links": _ui_links(site_url, scope, object_ids),
+            "ui_links": _ui_links(site_url, scope, object_ids, email),
         })
 
     # -- site group memberships ----------------------------------------------
@@ -196,7 +203,7 @@ def build_plan(conn: sqlite3.Connection, email: str,
                     ],
                     "removed_recipient": email,
                     "ui_links": _ui_links(site_url, {"root_path": link["root_path"]},
-                                          {}),
+                                          {}, email),
                 })
             elif drive and item:
                 operations.append({
@@ -208,7 +215,7 @@ def build_plan(conn: sqlite3.Connection, email: str,
                     "graph_item_id": item,
                     "note": "唯一收件人：整条撤销",
                     "ui_links": _ui_links(site_url, {"root_path": link["root_path"]},
-                                          {}),
+                                          {}, email),
                 })
             else:
                 operations.append({
