@@ -1,0 +1,136 @@
+{
+  "operation_id": "20261130T023345_d19c0b",
+  "target_email": "zhangzhifeng@danfoss.com",
+  "generated_at": "2026-11-30T02:33:45+00:00",
+  "source_run_id": "20261130T022605_0056c7",
+  "site_url": "https://danfoss.sharepoint.com/sites/TradeSecret",
+  "operations": [
+    {
+      "op": "delete_role_assignment",
+      "method": "graph",
+      "principal_key": "user:zhangzhifeng@danfoss.com",
+      "principal_email": "zhangzhifeng@danfoss.com",
+      "principal_id": null,
+      "roles": "read",
+      "scope_id": "item:66d491e7-961a-4103-bf06-f9fa351f66cb:35",
+      "scope_type": "file",
+      "path": "/sites/TradeSecret/Trade Secret Library/Confidential/Test_Permission.docx",
+      "site_id": "59b88f73-04fc-4796-ba10-7da00955d81d",
+      "list_id": "66d491e7-961a-4103-bf06-f9fa351f66cb",
+      "item_id": 35,
+      "graph_drive_id": "b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL",
+      "graph_item_id": "01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J",
+      "graph_permission_id": "aTowIy5mfG1lbWJlcnNoaXB8emhhbmd6aGlmZW5nQGRhbmZvc3MuY29t",
+      "ui_links": {
+        "item_url": "https://danfoss.sharepoint.com/sites/TradeSecret/Trade%20Secret%20Library/Confidential/Test_Permission.docx",
+        "permission_page": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,35,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D",
+        "permission_page_filtered": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,35,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D&userFilter=zhangzhifeng%40danfoss.com&p=true"
+      }
+    },
+    {
+      "op": "delete_role_assignment",
+      "method": "graph",
+      "principal_key": "user:zhangzhifeng@danfoss.com",
+      "principal_email": "zhangzhifeng@danfoss.com",
+      "principal_id": null,
+      "roles": "read",
+      "scope_id": "item:66d491e7-961a-4103-bf06-f9fa351f66cb:3",
+      "scope_type": "folder",
+      "path": "/sites/TradeSecret/Trade Secret Library/Internal",
+      "site_id": "59b88f73-04fc-4796-ba10-7da00955d81d",
+      "list_id": "66d491e7-961a-4103-bf06-f9fa351f66cb",
+      "item_id": 3,
+      "graph_drive_id": "b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL",
+      "graph_item_id": "01S4KOHXILV5HPVDHUW5HIQNZXCVA63OQZ",
+      "graph_permission_id": "aTowIy5mfG1lbWJlcnNoaXB8emhhbmd6aGlmZW5nQGRhbmZvc3MuY29t",
+      "ui_links": {
+        "item_url": "https://danfoss.sharepoint.com/sites/TradeSecret/Trade%20Secret%20Library/Internal",
+        "permission_page": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,3,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D",
+        "permission_page_filtered": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,3,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D&userFilter=zhangzhifeng%40danfoss.com&p=true"
+      }
+    },
+    {
+      "op": "delete_role_assignment",
+      "method": "graph",
+      "principal_key": "user:zhangzhifeng@danfoss.com",
+      "principal_email": "zhangzhifeng@danfoss.com",
+      "principal_id": null,
+      "roles": "read",
+      "scope_id": "item:66d491e7-961a-4103-bf06-f9fa351f66cb:2",
+      "scope_type": "folder",
+      "path": "/sites/TradeSecret/Trade Secret Library/Public",
+      "site_id": "59b88f73-04fc-4796-ba10-7da00955d81d",
+      "list_id": "66d491e7-961a-4103-bf06-f9fa351f66cb",
+      "item_id": 2,
+      "graph_drive_id": "b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL",
+      "graph_item_id": "01S4KOHXLAYBOTFIKVDBHKU4EDVMLEP7X7",
+      "graph_permission_id": "aTowIy5mfG1lbWJlcnNoaXB8emhhbmd6aGlmZW5nQGRhbmZvc3MuY29t",
+      "ui_links": {
+        "item_url": "https://danfoss.sharepoint.com/sites/TradeSecret/Trade%20Secret%20Library/Public",
+        "permission_page": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,2,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D",
+        "permission_page_filtered": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx?obj=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D,2,LISTITEM&List=%7B66d491e7-961a-4103-bf06-f9fa351f66cb%7D&userFilter=zhangzhifeng%40danfoss.com&p=true"
+      }
+    },
+    {
+      "op": "remove_site_group_member",
+      "method": "rest",
+      "group": "Trade Secret Owners",
+      "group_id": 3,
+      "member_login": "i:0#.f|membership|zhangzhifeng@danfoss.com",
+      "member_email": "zhangzhifeng@danfoss.com",
+      "ui_links": {
+        "group_page": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/people.aspx?MembershipGroupId=3"
+      }
+    },
+    {
+      "op": "skip_system_group",
+      "group": "Limited Access System Group For List 66d491e7-961a-4103-bf06-f9fa351f66cb",
+      "group_id": 26,
+      "note": "系统管理组，不可手动移除"
+    },
+    {
+      "op": "skip_system_group",
+      "group": "Limited Access System Group For Web 59b88f73-04fc-4796-ba10-7da00955d81d",
+      "group_id": 27,
+      "note": "系统管理组，不可手动移除"
+    },
+    {
+      "op": "skip_system_group",
+      "group": "SharingLinks.b60d8eb1-9621-4b4d-881d-c01c487978de.Flexible.f4604d7f-45b5-4497-998e-60058948d45f",
+      "group_id": 29,
+      "note": "系统管理组，不可手动移除"
+    },
+    {
+      "op": "update_sharing_link_recipients",
+      "method": "graph",
+      "link_id": "f4604d7f-45b5-4497-998e-60058948d45f",
+      "path": "/sites/TradeSecret/Trade Secret Library/Confidential",
+      "graph_drive_id": "b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL",
+      "graph_item_id": "01S4KOHXNRRYG3MIMWJVFYQHOADREHS6G6",
+      "roles": [
+        "read"
+      ],
+      "remaining_recipients": [
+        {
+          "email": "yong.hu@danfoss.com"
+        }
+      ],
+      "removed_recipient": "zhangzhifeng@danfoss.com",
+      "ui_links": {
+        "item_url": "https://danfoss.sharepoint.com/sites/TradeSecret/Trade%20Secret%20Library/Confidential",
+        "permission_page": "https://danfoss.sharepoint.com/sites/TradeSecret/_layouts/15/user.aspx"
+      }
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "by_op": {
+      "delete_role_assignment": 3,
+      "remove_site_group_member": 1,
+      "skip_system_group": 3,
+      "update_sharing_link_recipients": 1
+    },
+    "executable": 5,
+    "with_ui_links": 5
+  }
+}

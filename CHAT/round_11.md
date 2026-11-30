@@ -58,3 +58,51 @@ python cli.py verify <测试邮箱> https://danfoss.sharepoint.com/sites/TradeSe
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 11 回复"` → `git push`）
 
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python cli.py apply plans\20261130T023345_d19c0b.json https://danfoss.sharepoint.com/sites/TradeSecret --apply
+================================================================
+正式执行        zhangzhifeng@danfoss.com  (20261130T023345_d19c0b)
+2026-11-30 10:36:10,736 INFO    [AUTH] Loading token cache: C:\Python_Projects\Pi\Pi-Trade-Secret\.cache\msal_cache.bin
+2026-11-30 10:36:11,180 INFO    [AUTH] Attempting silent authentication (scopes=['Sites.Read.All'])...
+2026-11-30 10:36:11,180 INFO    [AUTH] Token acquired (audience=00000003-0000-0000-c000-000000000000, user=yong.hu@danfoss.com).
+    1. [OK    ] delete_role_assignment             /sites/TradeSecret/Trade Secret Library/Confidential/Test_Permission.docx (HTTP 200)
+    2. [OK    ] delete_role_assignment             /sites/TradeSecret/Trade Secret Library/Internal (HTTP 200)
+    3. [OK    ] delete_role_assignment             /sites/TradeSecret/Trade Secret Library/Public (HTTP 200)
+2026-11-30 10:36:13,855 INFO    [AUTH] Attempting silent authentication (scopes=['https://danfoss.sharepoint.com/.default'])...
+2026-11-30 10:36:13,856 INFO    [AUTH] Token acquired (audience=00000003-0000-0ff1-ce00-000000000000, user=yong.hu@danfoss.com).
+    4. [FAILED] remove_site_group_member           Trade Secret Owners — HTTP 403 for /sites/TradeSecret/_api/web/sitegroups(3)/users/removebyloginname(@v): {"error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}（403=令牌无写作用域，需要管理员同意 Files.ReadWrite）
+    5. [DRY-RUN] skip_system_group                  Limited Access System Group For List 66d491e7-961a-4103-bf06-f9fa351f66cb 系统管理组，不可手动移除
+    6. [DRY-RUN] skip_system_group                  Limited Access System Group For Web 59b88f73-04fc-4796-ba10-7da00955d81d 系统管理组，不可手动移除
+    7. [DRY-RUN] skip_system_group                  SharingLinks.b60d8eb1-9621-4b4d-881d-c01c487978de.Flexible.f4604d7f-45b5-4497-998e-60058948d45f 系统管理组，不可手动移除
+2026-11-30 10:36:15,793 WARNING [APPLY] PATCH recipients rejected (400); falling back to revoke + re-invite
+    8. [FAILED] update_sharing_link_recipients     /sites/TradeSecret/Trade Secret Library/Confidential — HTTP 400 for /v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/items/01S4KOHXNRRYG3MIMWJVFYQHOADREHS6G6/invite: {"error":{"code":"BadRequest","message":"Invalid OData type specified: \"microsoft.graph.sharingRecipient\".","innerError":{"date":"2026-11-30T02:36:18","request-id":"ed04c94c-f87a-469e-a51a-25b3c6939...（400=请求参数/格式问题，权限可能已通过——检查 id 有效性）
+2026-11-30 10:36:17,900 INFO    [APPLY] {"operation_id": "20261130T023345_d19c0b", "target_email": "zhangzhifeng@danfoss.com", "executed": 5, "ok": 3, "failed": 2, "skipped": 3, "apply_changes": true}
+================================================================
+执行 5 项: 成功 3 / 失败 2 / 跳过 3
+  [失败] remove_site_group_member Trade Secret Owners: HTTP 403 for /sites/TradeSecret/_api/web/sitegroups(3)/users/removebyloginname(@v): {"error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+  [失败] update_sharing_link_recipients /sites/TradeSecret/Trade Secret Library/Confidential: HTTP 400 for /v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/items/01S4KOHXNRRYG3MIMWJVFYQHOADREHS6G6/invite: {"error":{"code":"BadRequest","message":"Invalid OData type specified: \"microsoft.graph.sharingRecipient\".","innerError":{"date":"2026-11-30T02:36:18","request-id":"ed04c94c-f87a-469e-a51a-25b3c6939...
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python cli.py verify zhangzhifeng@danfoss.com https://danfoss.sharepoint.com/sites/TradeSecret
+
+2026-11-30 10:37:07,742 INFO    [AUTH] Loading token cache: C:\Python_Projects\Pi\Pi-Trade-Secret\.cache\msal_cache.bin
+2026-11-30 10:37:08,161 INFO    [AUTH] Attempting silent authentication (scopes=['Sites.Read.All'])...
+2026-11-30 10:37:08,167 INFO    [AUTH] Token acquired (audience=00000003-0000-0000-c000-000000000000, user=yong.hu@danfoss.com).
+2026-11-30 10:37:08,782 INFO    [AUTH] Attempting silent authentication (scopes=['https://danfoss.sharepoint.com/.default'])...
+2026-11-30 10:37:08,788 INFO    [AUTH] Token acquired (audience=00000003-0000-0ff1-ce00-000000000000, user=yong.hu@danfoss.com).
+2026-11-30 10:37:10,518 INFO    [SCAN] site=Trade Secret libraries=2
+2026-11-30 10:37:12,386 INFO    [SCAN] library 'Documents' items=2 unique=False
+2026-11-30 10:37:14,616 INFO    [SCAN] library 'Trade Secret Library' items=114 unique=True
+2026-11-30 10:37:22,642 INFO    [SCAN] site groups=11
+2026-11-30 10:37:23,496 INFO    [SCAN] delta map 'Documents': 3 entries
+2026-11-30 10:37:24,781 INFO    [SCAN] delta map 'Trade Secret Library': 98 entries
+2026-11-30 10:37:36,389 INFO    [SCAN] done run=20261130T023707_832a87 status=success objects=119 unique=13 requests=37
+2026-11-30 10:37:36,417 INFO    [VERIFY] zhangzhifeng@danfoss.com residual=True after={'direct_grants': 0, 'real_group_memberships': 1, 'link_recipient': 0, 'link_owner': 0}
+================================================================
+验证        zhangzhifeng@danfoss.com
+清除前      {'direct_grants': 3, 'real_group_memberships': 1, 'link_recipient': 1, 'link_owner': 0}
+清除后      {'direct_grants': 0, 'real_group_memberships': 1, 'link_recipient': 0, 'link_owner': 0}
+复扫        20261130T023707_832a87 (success, 37 请求)
+结论        仍有残留：
+  [组成员]   Trade Secret Owners
+================================================================
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret>   
+
+组成员的权限我没有手动移除
