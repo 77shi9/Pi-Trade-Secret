@@ -1,5 +1,12 @@
 # s3scope — SharePoint Permission Scope Governance
 
+> **Base 1.0（2026-11-30 定版）**
+> 生产验证的基线能力：两阶段作用域扫描（92.4% 继承率实测）、邮箱→授权清单、
+> 直接授权自动清理（Graph，无管理员权限）、链接/组清理（回退链/手动清单）、
+> verify 零残留验证 + 快照前后对比。
+> 完整清权案例：xuguifang（零残留）、zhangzhifeng（授权全自动+组手动）。
+> Base 1.0 之后的功能演进以此基线为对照。
+
 Trade Secret Governance S3 的后继项目：以 `HasUniqueRoleAssignments` 为分界的
 两阶段权限扫描与治理闭环（发现作用域 → 只展开独立权限对象 → 邮箱查询 →
 一键剔除 → 零残留验证）。
