@@ -51,3 +51,29 @@ git push
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 12 回复"` → `git push`）
 
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python cli.py verify zhangzhifeng@danfoss.com https://danfoss.sharepoint.com/sites/TradeSecret
+
+2026-11-30 15:54:50,720 INFO    [AUTH] Loading token cache: C:\Python_Projects\Pi\Pi-Trade-Secret\.cache\msal_cache.bin
+2026-11-30 15:54:51,294 INFO    [AUTH] Attempting silent authentication (scopes=['Sites.Read.All'])...
+2026-11-30 15:54:51,867 INFO    [AUTH] Token acquired (audience=00000003-0000-0000-c000-000000000000, user=yong.hu@danfoss.com).
+2026-11-30 15:54:53,126 INFO    [AUTH] Attempting silent authentication (scopes=['https://danfoss.sharepoint.com/.default'])...
+2026-11-30 15:54:53,126 INFO    [AUTH] Token acquired (audience=00000003-0000-0ff1-ce00-000000000000, user=yong.hu@danfoss.com).
+2026-11-30 15:54:54,405 INFO    [SCAN] site=Trade Secret libraries=2
+2026-11-30 15:54:56,898 INFO    [SCAN] library 'Documents' items=2 unique=False
+2026-11-30 15:54:59,898 INFO    [SCAN] library 'Trade Secret Library' items=114 unique=True
+2026-11-30 15:55:08,145 INFO    [SCAN] site groups=11
+2026-11-30 15:55:09,309 INFO    [SCAN] delta map 'Documents': 3 entries
+2026-11-30 15:55:10,831 INFO    [SCAN] delta map 'Trade Secret Library': 98 entries
+2026-11-30 15:55:25,275 INFO    [SCAN] done run=20261130T075450_1513d0 status=success objects=119 unique=13 requests=37
+2026-11-30 15:55:25,296 INFO    [VERIFY] zhangzhifeng@danfoss.com residual=True after={'direct_grants': 0, 'real_group_memberships': 1, 'link_recipient': 0, 'link_owner': 0}
+================================================================
+验证        zhangzhifeng@danfoss.com
+清除前      {'direct_grants': 0, 'real_group_memberships': 1, 'link_recipient': 0, 'link_owner': 0}
+清除后      {'direct_grants': 0, 'real_group_memberships': 1, 'link_recipient': 0, 'link_owner': 0}
+复扫        20261130T075450_1513d0 (success, 37 请求)
+结论        仍有残留：
+  [组成员]   Trade Secret Owners
+================================================================
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> 
+
+组成员我没有手动去除
