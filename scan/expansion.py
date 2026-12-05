@@ -89,6 +89,119 @@ def _path_lookup(client: Any, drive_id: str, root_path: str, path: str) -> str |
         return None
 
 
+def resolve_graph_ids(client: Any, library: dict, unique_items: list[dict],
+                      path_to_id: dict[str, str], errors: list[dict],
+                      progress=None, executor=None) -> list[tuple[dict, str]]:
+    """Resolve Graph ids for unique items (lazy-first, optionally parallel).
+
+    Order of resolution: pre-built map (delta) -> path lookup endpoint
+    (A8-proven). Returns [(item, graph_id)]; unresolvable items land in
+    errors and are skipped.
+    """
+    drive_id = library["drive_id"]
+    root_path = library.get("root_path") or ""
+
+    def resolve(item: dict) -> tuple[dict, str | None]:
+        graph_id = path_to_id.get(item["path"])
+        if graph_id:
+            return item, graph_id
+        return item, _path_lookup(client, drive_id, root_path, item["path"])
+
+    if executor is not None and len(unique_items) > 1:
+        resolved = list(executor.map(resolve, unique_items))
+    else:
+        resolved = [resolve(item) for item in unique_items]
+
+    results: list[tuple[dict, str]] = []
+    for item, graph_id in resolved:
+        if not graph_id:
+            message = (f"no Graph id for unique item path={item['path']!r} "
+                       f"(map size={len(path_to_id)})")
+            errors.append({"stage": "phase2", "target": item["path"], "error": message})
+            LOGGER.warning("[SCAN] %s", message)
+            continue
+        results.append((item, str(graph_id)))
+    return results
+
+
+def expand_permissions_batch(client: Any, library: dict,
+                             resolved: list[tuple[dict, str]],
+                             errors: list[dict],
+                             progress=None) -> list[tuple[dict, list[dict], str]]:
+    """Fetch permissions for resolved items using Graph $batch (20 per POST).
+
+    Falls back to sequential expand_item when the client has no batch_json.
+    Sub-404 responses mean the Graph id is stale -> path-lookup re-resolve
+    for that item (delta maps can go stale on move/rename).
+    """
+    results: list[tuple[dict, list[dict], str]] = []
+    drive_id = library["drive_id"]
+    use_batch = getattr(client, "supports_batch", hasattr(client, "batch_json"))
+
+    def sequential(item: dict, graph_id: str):
+        try:
+            return expand_item(client, drive_id, graph_id)
+        except Exception as error:
+            errors.append({"stage": "phase2", "target": item["path"],
+                           "error": str(error)})
+            LOGGER.error("[SCAN] permissions for %s failed: %s", item["path"], error)
+            return None
+
+    if use_batch:
+        pending = list(resolved)
+        round_index = 0
+        while pending:
+            chunk = pending[:20]
+            pending = pending[20:]
+            sub_requests = [
+                {"id": str(index + 1), "method": "GET",
+                 "url": f"/drives/{drive_id}/items/{graph_id}/permissions"}
+                for index, (_item, graph_id) in enumerate(chunk)
+            ]
+            responses = client.batch_json(sub_requests)
+            for response in responses:
+                index = int(response["id"]) - 1
+                item, graph_id = chunk[index]
+                status = int(response.get("status") or 0)
+                body = response.get("body") or {}
+                if status == 200 and isinstance(body, dict):
+                    permissions = [parse_permission(e) for e in body.get("value", [])
+                                   if isinstance(e, dict)]
+                    if progress is not None:
+                        progress.permission_done(library["title"], item["path"])
+                    results.append((item, permissions, graph_id))
+                elif status == 404 and round_index == 0 and drive_id:
+                    # stale id from the delta map: re-resolve by path once
+                    fresh = _path_lookup(client, drive_id,
+                                         library.get("root_path") or "",
+                                         item["path"])
+                    if fresh and fresh != graph_id:
+                        pending.append((item, str(fresh)))
+                        continue
+                    errors.append({"stage": "phase2", "target": item["path"],
+                                   "error": f"Graph id stale (404) and path "
+                                            f"lookup found nothing: {item['path']!r}"})
+                    if progress is not None:
+                        progress.permission_done(library["title"], item["path"])
+                else:
+                    errors.append({"stage": "phase2", "target": item["path"],
+                                   "error": f"HTTP {status} for permissions of "
+                                            f"{item['path']!r}: {body}"})
+                    if progress is not None:
+                        progress.permission_done(library["title"], item["path"])
+            round_index += 1
+        return results
+
+    for item, graph_id in resolved:
+        permissions = sequential(item, graph_id)
+        if permissions is None:
+            continue
+        if progress is not None:
+            progress.permission_done(library["title"], item["path"])
+        results.append((item, permissions, graph_id))
+    return results
+
+
 def expand_unique_items(client: Any, library: dict, items: list[dict],
                         path_to_id: dict[str, str],
                         errors: list[dict], progress=None

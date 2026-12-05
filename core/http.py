@@ -32,6 +32,9 @@ BASE_BACKOFF_SECONDS = 1.0
 MAX_BACKOFF_SECONDS = 32.0
 MAX_RETRY_AFTER_SECONDS = 120.0
 MAX_PAGES = 1000
+BATCH_LIMIT = 20
+BATCH_SUB_RETRIES = 3
+GRAPH_BATCH_URL = "https://graph.microsoft.com/v1.0/$batch"
 
 
 class RequestError(RuntimeError):
@@ -114,6 +117,50 @@ class ScHttpClient:
             body = self.request("GET", current, accept=accept)
             yield body
             current = next_link(body)
+
+    def batch_json(self, requests: list[dict]) -> list[dict]:
+        """Graph $batch: send up to 20 sub-requests per POST.
+
+        Sub-requests failing with a retriable status (429/503/5xx) are
+        re-issued in follow-up batches (<= BATCH_SUB_RETRIES rounds with
+        backoff). Returns responses in caller order: [{id, status, body}].
+        """
+        pending = list(enumerate(requests))
+        results: dict[int, dict] = {}
+        attempt = 0
+        while pending and attempt <= BATCH_SUB_RETRIES:
+            if attempt:
+                time.sleep(backoff_delay(attempt, None))
+            chunk = pending[:BATCH_LIMIT]
+            pending = pending[BATCH_LIMIT:]
+            payload = {
+                "requests": [
+                    {"id": str(position + 1),
+                     "method": str(req.get("method", "GET")).upper(),
+                     "url": req["url"],
+                     **({"body": req["body"]} if "body" in req else {})}
+                    for position, req in chunk
+                ]
+            }
+            raw = self.request("POST", GRAPH_BATCH_URL,
+                               json_body=payload, accept="application/json")
+            responses = raw.get("responses", []) if isinstance(raw, Mapping) else []
+            by_id = {str(r.get("id")): r for r in responses if isinstance(r, Mapping)}
+            for position, req in chunk:
+                key = str(position + 1)
+                response = by_id.get(key) or {
+                    "id": key, "status": 500, "body": {"error": "missing response"}}
+                status = int(response.get("status") or 0)
+                if (status in (429, 503) or status >= 500) and attempt < BATCH_SUB_RETRIES:
+                    pending.append((position, req))
+                    continue
+                results[position] = {"id": key, "status": status,
+                                     "body": response.get("body")}
+            attempt += 1
+        for position, _req in pending:  # retries exhausted
+            results[position] = {"id": str(position + 1), "status": 429,
+                                 "body": {"error": "throttled: retries exhausted"}}
+        return [results[position] for position in range(len(requests))]
 
     # -- core -----------------------------------------------------------------------
 

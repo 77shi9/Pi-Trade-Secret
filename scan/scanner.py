@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,7 @@ LOGGER = logging.getLogger("s3scope.scanner")
 # Production evidence: BPHE site, 101 scopes needed 101 lookups while the
 # delta equivalent cost ~1014 requests (202k objects / 200 per page).
 LAZY_ID_THRESHOLD = 300
+MAX_WORKERS = 4   # parallel path lookups / group member fetches
 
 STAGE_LABELS = {
     "graph_site": "graph_site",
@@ -48,6 +50,7 @@ STAGE_LABELS = {
     "graph_delta": "id_map",
     "graph_path_lookup": "id_map",
     "graph_permissions": "permissions",
+    "graph_batch": "permissions",
     "sp_web": "site_info",
     "sp_list": "libraries",
     "sp_items": "file_enumeration",
@@ -61,6 +64,8 @@ def _classify(url: str) -> str:
         return "graph_delta"
     if "/permissions" in url:
         return "graph_permissions"
+    if "/$batch" in url:
+        return "graph_batch"
     if "/root:/" in url:
         return "graph_path_lookup"
     if "/sitegroups(" in url:
@@ -102,6 +107,13 @@ class CountingClient:
     def get_json(self, url: str, **kwargs: Any) -> Any:
         return self._timed(_classify(url), lambda: self._inner.get_json(url, **kwargs))
 
+    @property
+    def supports_batch(self) -> bool:
+        return hasattr(self._inner, "batch_json")
+
+    def batch_json(self, requests: list[dict]) -> list[dict]:
+        return self._timed("graph_batch", lambda: self._inner.batch_json(requests))
+
     def pages(self, url: str, **kwargs: Any):
         import time as _time
         category = _classify(url)
@@ -135,12 +147,14 @@ def run_scan(site_url: str, db_path: str | Path, *,
     inner_client = client or ScHttpClient(session)
     counting = CountingClient(inner_client)
     progress = progress or ProgressReporter()
+    executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
 
     conn = connect(db_path)
     try:
         init_schema(conn)
         site_url = site_url.rstrip("/")
-        result = discovery.discover(counting, site_url, progress=progress)
+        result = discovery.discover(counting, site_url, progress=progress,
+                                    executor=executor)
 
         writer = RunWriter(conn, run_id, "scope_full", result["site_id"],
                            site_url, result["graph_site_id"])
@@ -219,9 +233,14 @@ def run_scan(site_url: str, db_path: str | Path, *,
                     bucket_site(parsed)
 
             items = result["items"].get(library["list_guid"], [])
-            unique_results = expansion.expand_unique_items(
-                counting, library, items, drive_maps.get(library["drive_id"], {}), errors,
-                progress=progress
+            unique_items = [i for i in items if i["unique_flag"]]
+            resolved = expansion.resolve_graph_ids(
+                counting, library, unique_items,
+                drive_maps.get(library["drive_id"], {}), errors,
+                progress=progress, executor=executor
+            )
+            unique_results = expansion.expand_permissions_batch(
+                counting, library, resolved, errors, progress=progress
             )
             for item, permissions, graph_id in unique_results:
                 item_scope = f"item:{library['list_guid']}:{item['item_id']}"
@@ -317,4 +336,5 @@ def run_scan(site_url: str, db_path: str | Path, *,
                     run_id, status, total_objects, total_unique, counting.total)
         return stats
     finally:
+        executor.shutdown(wait=True)
         conn.close()

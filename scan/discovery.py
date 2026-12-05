@@ -25,7 +25,7 @@ ITEMS_PAGE_SIZE = 1000
 GROUPS_PAGE_SIZE = 500
 
 
-def discover(client: Any, site_url: str, progress=None) -> dict:
+def discover(client: Any, site_url: str, progress=None, executor=None) -> dict:
     """Run Phase 1 for one site. Returns site/libraries/items/groups/errors."""
     site_url = site_url.rstrip("/")
     parts = urlsplit(site_url)
@@ -91,7 +91,7 @@ def discover(client: Any, site_url: str, progress=None) -> dict:
                            "error": str(error)})
             LOGGER.error("[SCAN] library '%s' failed: %s", drive.get("name"), error)
 
-    groups = discover_groups(client, site_url, errors)
+    groups = discover_groups(client, site_url, errors, executor=executor)
     return {
         "site_id": site_id,
         "graph_site_id": graph_site_id,
@@ -148,15 +148,21 @@ def is_system_group(title: str) -> bool:
     return name.startswith("Limited Access") or name.startswith("SharingLinks.")
 
 
-def discover_groups(client: Any, site_url: str, errors: list[dict]) -> list[dict]:
+def discover_groups(client: Any, site_url: str, errors: list[dict],
+                    executor=None) -> list[dict]:
     """Site groups + members (A9-proven endpoints).
 
     System groups (SharingLinks.* / Limited Access*) are recorded but their
     member lists are NOT fetched: reading them returns 403 even for site
     owners (production evidence: BPHE scan, 50 errors) and they are never
     remediation targets.
+
+    Member fetches for non-system groups run in parallel when an executor
+    is provided (each group is one request; groups do not depend on each
+    other).
     """
     groups: list[dict] = []
+    pending: list[tuple[int, str, Any, Any]] = []  # (group_id, title, description, entry)
     try:
         for page in client.pages(f"{site_url}/_api/web/sitegroups?$top={GROUPS_PAGE_SIZE}"):
             for entry in entries(page):
@@ -166,31 +172,37 @@ def discover_groups(client: Any, site_url: str, errors: list[dict]) -> list[dict
                 if group_id is None:
                     continue
                 title = str(entry.get("Title") or f"group{group_id}")
+                description = entry.get("Description")
                 if is_system_group(title):
                     groups.append({"group_id": int(group_id), "title": title,
-                                   "description": entry.get("Description"),
+                                   "description": description,
                                    "members": [], "skipped_members": True})
                     continue
-                members: list[dict] = []
-                try:
-                    users_url = f"{site_url}/_api/web/sitegroups({group_id})/users?$top={GROUPS_PAGE_SIZE}"
-                    for user_page in client.pages(users_url):
-                        for user in entries(user_page):
-                            if not isinstance(user, dict):
-                                continue
-                            principal = member_principal(
-                                user.get("LoginName"), user.get("Email"), user.get("Title")
-                            )
-                            members.append(principal)
-                except Exception as error:
-                    errors.append({"stage": "group_members", "target": title,
-                                   "error": str(error)})
-                groups.append({
-                    "group_id": int(group_id),
-                    "title": title,
-                    "description": entry.get("Description"),
-                    "members": members,
-                })
+                pending.append((int(group_id), title, description, entry))
+
+        def fetch_members(group: tuple[int, str, Any, Any]) -> dict:
+            group_id, title, description, entry = group
+            members: list[dict] = []
+            try:
+                users_url = (f"{site_url}/_api/web/sitegroups({group_id})"
+                             f"/users?$top={GROUPS_PAGE_SIZE}")
+                for user_page in client.pages(users_url):
+                    for user in entries(user_page):
+                        if not isinstance(user, dict):
+                            continue
+                        members.append(member_principal(
+                            user.get("LoginName"), user.get("Email"),
+                            user.get("Title")))
+            except Exception as error:
+                errors.append({"stage": "group_members", "target": title,
+                               "error": str(error)})
+            return {"group_id": group_id, "title": title,
+                    "description": description, "members": members}
+
+        if executor is not None and len(pending) > 2:
+            groups.extend(executor.map(fetch_members, pending))
+        else:
+            groups.extend(fetch_members(group) for group in pending)
     except Exception as error:
         errors.append({"stage": "sitegroups", "target": site_url, "error": str(error)})
     LOGGER.info("[SCAN] site groups=%d", len(groups))
