@@ -35,6 +35,12 @@ from store.schema import connect, init_schema
 
 LOGGER = logging.getLogger("s3scope.scanner")
 
+# Below this many unique scopes, resolving Graph ids lazily (one path lookup
+# per scope) beats building a full delta map (one page per 200 objects).
+# Production evidence: BPHE site, 101 scopes needed 101 lookups while the
+# delta equivalent cost ~1014 requests (202k objects / 200 per page).
+LAZY_ID_THRESHOLD = 300
+
 STAGE_LABELS = {
     "graph_site": "graph_site",
     "graph_drives": "graph_drives",
@@ -142,8 +148,25 @@ def run_scan(site_url: str, db_path: str | Path, *,
 
         # ---- Phase 2: expansion of unique scopes only -------------------------
         errors: list[dict] = list(result["errors"])
-        drive_maps = expansion.build_drive_maps(counting, result["libraries"],
-                                                progress=progress)
+        total_unique_scopes = sum(
+            1 for library in result["libraries"]
+            for item in result["items"].get(library["list_guid"], [])
+            if item["unique_flag"]
+        )
+        if total_unique_scopes <= LAZY_ID_THRESHOLD:
+            # lazy: resolve Graph ids per unique scope via path lookup —
+            # total_unique requests instead of one delta page per 200 objects
+            drive_maps = {lib["drive_id"]: {} for lib in result["libraries"]}
+            LOGGER.info("[SCAN] lazy id resolution for %d unique scopes "
+                        "(delta skipped)", total_unique_scopes)
+            if progress is not None:
+                progress.phase(f"惰性 id 解析：{total_unique_scopes} 个独立作用域")
+        else:
+            drive_maps = expansion.build_drive_maps(counting, result["libraries"],
+                                                    progress=progress)
+            LOGGER.info("[SCAN] delta id map for %d unique scopes "
+                        "(above lazy threshold %d)", total_unique_scopes,
+                        LAZY_ID_THRESHOLD)
         site_grants: dict[tuple, dict] = {}
         site_links: dict[tuple, dict] = {}
         link_rows = 0
@@ -241,7 +264,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
             "objects": {**objects_counts, "total": total_objects},
             "unique_scopes": {**unique_counts, "total": total_unique},
             "inherited_objects": total_objects - total_unique,
-            "inheritance_rate": round((total_objects - total_unique) / total_objects * 100, 1)
+            "inheritance_rate": round((total_objects - total_unique) / total_objects * 100, 2)
                                 if total_objects else 0.0,
             "permission_reads": counting.counts.get("graph_permissions", 0),
             "requests": {**dict(counting.counts), "total": counting.total},
@@ -266,6 +289,16 @@ def run_scan(site_url: str, db_path: str | Path, *,
         completed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         writer.finalize(stats, errors, status=status, completed_at=completed_at)
         progress.done(total_objects, total_unique, counting.total)
+        try:
+            # keep the database exactly equal to the current site state;
+            # history is preserved in snapshots
+            from store.maintenance import prune_stale
+            prune_result = prune_stale(conn)
+            if prune_result["total"]:
+                LOGGER.info("[SCAN] pruned %d stale rows (deleted from site)",
+                            prune_result["total"])
+        except Exception as prune_error:
+            LOGGER.warning("[SCAN] stale prune skipped: %s", prune_error)
         stats["run_id"] = run_id
         stats["status"] = status
         stats["db_path"] = str(db_path)

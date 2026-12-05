@@ -47,7 +47,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     print(f"独立作用域  {uniq['total']} 个 "
           f"(站点 {uniq['site']} / 库 {uniq['library']} / 文件夹 {uniq['folder']} / 文件 {uniq['file']})"
           f"  ← 例外权限")
-    print(f"继承率      {stats['inheritance_rate']}%"
+    rate = stats['inheritance_rate']
+    rate_text = f"{rate:.2f}".rstrip("0").rstrip(".") if rate < 100 else "99.99+"
+    print(f"继承率      {rate_text}%"
           f"  ({stats['inherited_objects']} 个对象未读取权限)")
     print(f"权限读取    {stats['permission_reads']} 次（仅独立作用域）")
     print(f"API 请求    {stats['requests']['total']} 次")

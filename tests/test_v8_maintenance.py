@@ -140,20 +140,20 @@ class O4PruneTest(unittest.TestCase):
 
         run_scan("https://danfoss.sharepoint.com/sites/TS", self.db_path,
                  client=RemedyClient())
+        # the scan itself now auto-prunes stale rows (deleted item gone)
         conn = self._conn()
         try:
-            result = prune_stale(conn)
-            self.assertGreater(result["total"], 0)
-            # the deleted item is gone from objects
             gone = conn.execute(
                 "SELECT COUNT(*) FROM objects WHERE object_key = 'item:LIB1:3'"
             ).fetchone()[0]
             self.assertEqual(gone, 0)
-            # current-state queries unchanged (already filtered by last_seen)
             self.assertEqual(
                 conn.execute("SELECT COUNT(*) FROM objects").fetchone()[0],
                 5,  # web + library + 4 remaining items
             )
+            # a manual prune afterwards is a no-op (already clean)
+            result = prune_stale(conn)
+            self.assertEqual(result["total"], 0)
         finally:
             conn.close()
 

@@ -131,10 +131,11 @@ class ScannerFlowTest(unittest.TestCase):
         self.assertEqual(stats["unique_scopes"]["total"], 3)
         self.assertEqual(stats["unique_scopes"]["folder"], 1)
         self.assertEqual(stats["inherited_objects"], 3)
+        # lazy id resolution: delta is NOT requested (below threshold 300);
         # requests: site 1 + drives 1 + root 1 + web 1 + list 1 + items 1
-        #         + groups 1 + group_users 1 + delta 1 + permissions 2
-        #         + path_lookup fallback 1 (sub not in delta) = 12
-        self.assertEqual(stats["requests"]["total"], 12)
+        #         + groups 1 + group_users 1 + permissions 2 + path_lookup 1 = 11
+        self.assertEqual(stats["requests"]["total"], 11)
+        self.assertNotIn("graph_delta", stats["requests"])
         self.assertEqual(stats["requests"]["graph_path_lookup"], 1)
         self.assertEqual(stats["permission_reads"], 2)
         # per-stage wall-clock timing is persisted for cross-run comparison

@@ -141,8 +141,21 @@ def _collect_items(client: Any, site_url: str, list_guid: str,
     return items
 
 
+def is_system_group(title: str) -> bool:
+    """System-managed groups: member lists need elevated permissions and have
+    no governance value (they cannot be manually edited anyway)."""
+    name = str(title or "")
+    return name.startswith("Limited Access") or name.startswith("SharingLinks.")
+
+
 def discover_groups(client: Any, site_url: str, errors: list[dict]) -> list[dict]:
-    """Site groups + members (A9-proven endpoints)."""
+    """Site groups + members (A9-proven endpoints).
+
+    System groups (SharingLinks.* / Limited Access*) are recorded but their
+    member lists are NOT fetched: reading them returns 403 even for site
+    owners (production evidence: BPHE scan, 50 errors) and they are never
+    remediation targets.
+    """
     groups: list[dict] = []
     try:
         for page in client.pages(f"{site_url}/_api/web/sitegroups?$top={GROUPS_PAGE_SIZE}"):
@@ -153,6 +166,11 @@ def discover_groups(client: Any, site_url: str, errors: list[dict]) -> list[dict
                 if group_id is None:
                     continue
                 title = str(entry.get("Title") or f"group{group_id}")
+                if is_system_group(title):
+                    groups.append({"group_id": int(group_id), "title": title,
+                                   "description": entry.get("Description"),
+                                   "members": [], "skipped_members": True})
+                    continue
                 members: list[dict] = []
                 try:
                     users_url = f"{site_url}/_api/web/sitegroups({group_id})/users?$top={GROUPS_PAGE_SIZE}"
