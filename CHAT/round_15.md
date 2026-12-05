@@ -48,3 +48,85 @@ git push
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 15 回复"` → `git push`）
 
+
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> git pull               
+Already up to date.
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -c "import sqlite3,json; c=sqlite3.connect('data/governance.sqlite3'); c.row_factory=sqlite3.Row; r=c.execute('SELECT stats_json, errors_json FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1').fetchone(); s=json.loads(r['stats_json']); print(json.dumps({'stage_seconds': s.get('stage_seconds'), 'errors': json.loads(r['errors_json'])[:10]}, ensure_ascii=False, indent=2))"
+{
+  "stage_seconds": null,
+  "errors": [
+    {
+      "stage": "group_members",
+      "target": "Limited Access System Group",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(117)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.0552bff2-6579-43f1-b9df-68fd7b13febb.Flexible.6a519628-8aaa-4d46-8b12-50cb27d60aec",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(230)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.057b8e26-fe0e-4b57-8785-cbf4646f1183.Flexible.8b2c4660-dc56-48f4-b558-c0d0a67de998",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(208)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.112fecd0-3ce4-4d7d-8ff5-85055eb79e0c.Flexible.1139a3ea-63e7-4b08-b0b9-edf851d80e62",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(201)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.113dfd21-09fc-4d27-ae69-9767458dd8f5.Flexible.325523bb-75f6-4407-9603-6cb604e6490b",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(99)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.195fcf19-73e9-466f-bcca-81bf41698b97.Flexible.ef6b72f9-d5b0-4368-a1b7-c10807103ce4",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(105)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.1bee81ff-dc21-4d2c-997d-6543fe97d732.Flexible.c324234b-0850-463e-88e4-85a8eafb7e15",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(118)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.1c6b2e94-6e8a-4d1b-a26a-fce072d2f3d4.Flexible.974e7a6c-3b4f-4198-9e47-ac0f6ac402c4",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(104)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.1dd4d81d-c146-4e09-b333-ed6f812141b9.Flexible.2c69775d-0c8c-4c14-a448-a06049ace2a3",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(229)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    },
+    {
+      "stage": "group_members",
+      "target": "SharingLinks.209650e8-7b7f-47c5-b260-84a26219dd0c.Flexible.fe423a5b-e733-4ddd-adef-2a844bea44d4",
+      "error": "HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(42)/users: {\"odata.error\":{\"code\":\"-2147024891, System.UnauthorizedAccessException\",\"message\":{\"lang\":\"en-US\",\"value\":\"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))\"}}}"
+    }
+  ]
+}
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python cli.py status
+数据库      C:\Python_Projects\Pi\Pi-Trade-Secret\data\governance.sqlite3  (schema v2)
+最近运行    20261130T081606_650f22  partial  2026-11-30T08:16:06+00:00 -> 2026-11-30T09:30:35+00:00
+对象/作用域 202742 / 101  (继承率 100.0%)
+API 请求    1359 次 (权限读取 100 次)
+  [错误] group_members: Limited Access System Group — HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(117)/users: {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+  [错误] group_members: SharingLinks.0552bff2-6579-43f1-b9df-68fd7b13febb.Flexible.6a519628-8aaa-4d46-8b12-50cb27d60aec — HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(230)/users: {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+  [错误] group_members: SharingLinks.057b8e26-fe0e-4b57-8785-cbf4646f1183.Flexible.8b2c4660-dc56-48f4-b558-c0d0a67de998 — HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(208)/users: {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+  [错误] group_members: SharingLinks.112fecd0-3ce4-4d7d-8ff5-85055eb79e0c.Flexible.1139a3ea-63e7-4b08-b0b9-edf851d80e62 — HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(201)/users: {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+  [错误] group_members: SharingLinks.113dfd21-09fc-4d27-ae69-9767458dd8f5.Flexible.325523bb-75f6-4407-9603-6cb604e6490b — HTTP 403 for /sites/BPHERDEEngineering/_api/web/sitegroups(99)/users: {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}}}
+存储        作用域 113 / 对象 202860 / 角色授权 1291 / 共享链接 43 / 主体 84 / 站点组 67
+最大作用域 (inheriting_count):
+  folder  122399  /sites/BPHERDEEngineering/Shared Documents/General
+  folder   43496  /sites/BPHERDEEngineering/Shared Documents/General/04_Sample/02_HY_Sample workshop history data
+  folder   22721  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology
+  folder    3604  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/XB67
+  folder    3074  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology/TD2503 B3-030AS
+  folder    2006  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/B3-260C
+  folder    1874  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology/Material StS
+  folder    1530  /sites/BPHERDEEngineering/Shared Documents/General/06_Waffle&Cell Design/01_Waffle
+  folder     843  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/62/C62(L)-EZ
+  folder     342  /sites/BPHERDEEngineering/Shared Documents/General/19_Marketing facilitates/Product rendered images
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> 
