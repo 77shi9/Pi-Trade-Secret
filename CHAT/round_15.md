@@ -130,3 +130,19 @@ API 请求    1359 次 (权限读取 100 次)
   folder     843  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/62/C62(L)-EZ
   folder     342  /sites/BPHERDEEngineering/Shared Documents/General/19_Marketing facilitates/Product rendered images
 (ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> 
+
+
+2026-12-05 16:50:10,288 INFO    [SCAN] done run=20261205T083153_4d8672 status=success objects=202881 unique=101 requests=411
+
+============================================================
+站点        BPHE RDE Engineering
+对象        202881 个 (站点 1 / 库 1 / 文件夹 21292 / 文件 181587)
+独立作用域  101 个 (站点 1 / 库 1 / 文件夹 39 / 文件 60)  ← 例外权限
+继承率      99.95%  (202780 个对象未读取权限)
+权限读取    100 次（仅独立作用域）
+API 请求    411 次
+阶段耗时    枚举 0s / 权限 0s / id映射 0s / 组 0s / 其他 0s
+授权        角色授权 1198 行 / 共享链接 41 条 / 站点组 56 组 4 成员
+数据库      C:\Python_Projects\Pi\Pi-Trade-Secret\data\governance.sqlite3
+运行        20261205T083153_4d8672  状态 success  耗时 1091.6s  错误 0
+============================================================
