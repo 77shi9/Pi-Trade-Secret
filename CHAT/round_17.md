@@ -42,3 +42,27 @@ API 请求    199 次
 数据库      C:\Python_Projects\Pi\Pi-Trade-Secret\data\governance.sqlite3
 运行        20261205T104041_be1716  状态 partial  耗时 636.9s  错误 1
 ============================================================
+---
+
+## Pi 分析（v9.3 首次实战判读）
+
+| 验证点 | 结果 |
+| --- | --- |
+| 显示语义修复 | ✅ `权限读取 58 项（4 次请求）`——逻辑数与请求数正确分离 |
+| 各阶段耗时 | ✅ 枚举 542s（85%）/ id 映射 45s / 权限 1.04s / 组 3.35s，符合设计 |
+| 站点规模 | 202,881 → 129,002（-37%，内容清理/搬迁），扫描相应加速 |
+| partial 保护 | ✅ v9.3 首次实战：partial 状态未触发 prune，底账完整保留 |
+
+## 待查项：1 个错误（需要错误详情）
+
+```powershell
+python -c "import sqlite3,json; c=sqlite3.connect('data/governance.sqlite3'); c.row_factory=sqlite3.Row; r=c.execute('SELECT errors_json FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1').fetchone(); print(json.dumps(json.loads(r[0]), ensure_ascii=False, indent=2))"
+```
+
+判读预案：
+- group_members 403（非系统组）→ 加入跳过名单，顺手修
+- phase2 权限读取失败 → 58 个作用域漏读 1 个，需要补读机制
+- 枚举类错误 → 底账完整性受影响，优先修
+
+附注：站点一个月内 -37% 对象数，底账 last_seen 历史可追溯
+"哪些对象何时消失"——前端时间线页面的天然素材。
