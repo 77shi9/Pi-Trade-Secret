@@ -25,7 +25,7 @@ ITEMS_PAGE_SIZE = 1000
 GROUPS_PAGE_SIZE = 500
 
 
-def discover(client: Any, site_url: str) -> dict:
+def discover(client: Any, site_url: str, progress=None) -> dict:
     """Run Phase 1 for one site. Returns site/libraries/items/groups/errors."""
     site_url = site_url.rstrip("/")
     parts = urlsplit(site_url)
@@ -46,6 +46,8 @@ def discover(client: Any, site_url: str) -> dict:
         if isinstance(d, dict) and d.get("driveType") == "documentLibrary"
     ]
     LOGGER.info("[SCAN] site=%s libraries=%d", web.get("Title"), len(drives))
+    if progress is not None:
+        progress.libraries_found(len(drives))
 
     libraries: list[dict] = []
     items_by_list: dict[str, list[dict]] = {}
@@ -66,8 +68,12 @@ def discover(client: Any, site_url: str) -> dict:
                 "?$select=Id,Title,HasUniqueRoleAssignments"
             ))
             unique_flag = truthy(lib.get("HasUniqueRoleAssignments"))
+            library_title = str(lib.get("Title") or drive.get("name") or list_guid)
             items = _collect_items(client, site_url, str(list_guid), errors,
-                                   str(lib.get("Title") or drive.get("name") or list_guid))
+                                   library_title, progress=progress)
+            if progress is not None:
+                progress.items_done(library_title, len(items),
+                                    sum(1 for i in items if i["unique_flag"]))
             items_by_list[str(list_guid)] = items
             libraries.append({
                 "drive_id": drive_id,
@@ -100,7 +106,8 @@ def discover(client: Any, site_url: str) -> dict:
 
 
 def _collect_items(client: Any, site_url: str, list_guid: str,
-                   errors: list[dict], library_title: str) -> list[dict]:
+                   errors: list[dict], library_title: str,
+                   progress=None) -> list[dict]:
     items: list[dict] = []
     page_url = (
         f"{site_url}/_api/web/lists('{list_guid}')/items"
@@ -108,6 +115,7 @@ def _collect_items(client: Any, site_url: str, list_guid: str,
     )
     try:
         for page in client.pages(page_url):
+            page_items = 0
             for entry in entries(page):
                 if not isinstance(entry, dict):
                     continue
@@ -123,6 +131,9 @@ def _collect_items(client: Any, site_url: str, list_guid: str,
                     "name": str(entry.get("FileLeafRef") or ""),
                     "unique_flag": truthy(entry.get("HasUniqueRoleAssignments")),
                 })
+                page_items += 1
+            if progress is not None and page_items:
+                progress.item_page(library_title, page_items, len(items))
     except Exception as error:
         errors.append({"stage": "items", "target": library_title, "error": str(error)})
         LOGGER.error("[SCAN] items of '%s' failed (partial=%d): %s",

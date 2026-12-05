@@ -51,6 +51,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
           f"  ({stats['inherited_objects']} 个对象未读取权限)")
     print(f"权限读取    {stats['permission_reads']} 次（仅独立作用域）")
     print(f"API 请求    {stats['requests']['total']} 次")
+    stage = stats["stage_seconds"]
+    print(f"阶段耗时    枚举 {stage['file_enumeration']}s / "
+          f"权限 {stage['permissions']}s / "
+          f"id映射 {stage['id_map']}s / "
+          f"组 {stage['groups']}s / 其他 {stage['other']}s")
     grants = stats["grants"]
     print(f"授权        角色授权 {grants['role_assignment_rows']} 行 / "
           f"共享链接 {grants['sharing_link_rows']} 条 / "
