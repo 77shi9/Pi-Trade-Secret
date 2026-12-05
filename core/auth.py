@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -74,6 +75,7 @@ class TokenSession:
         self.graph_scopes = tuple(graph_scopes)
         self._app: msal.PublicClientApplication | None = None
         self._cache: msal.SerializableTokenCache | None = None
+        self._session_lock = threading.RLock()   # guards token acquisition + cache
         self._tokens: dict[tuple[str, ...], str] = {}
         self._accounts: dict[tuple[str, ...], object] = {}
         self._attempted: set[tuple[str, ...]] = set()
@@ -125,6 +127,11 @@ class TokenSession:
     def get_token(self, scopes: list[str] | tuple[str, ...] | None = None) -> str:
         """Silent-first acquisition; one interactive fallback; cached thereafter."""
         wanted = tuple(scopes) if scopes else self.graph_scopes
+        with self._session_lock:
+            return self._get_token_locked(wanted)
+
+    def _get_token_locked(self, wanted: tuple[str, ...]) -> str:
+        """Caller must hold self._session_lock."""
         if wanted in self._tokens:
             return self._tokens[wanted]
         if wanted in self._attempted:
@@ -144,9 +151,11 @@ class TokenSession:
     def refresh(self, scopes: list[str] | tuple[str, ...] | None = None) -> str:
         """Force one silent renewal; never opens a browser."""
         wanted = tuple(scopes) if scopes else self.graph_scopes
-        token, account = self._acquire(list(wanted), allow_interactive=False, force_refresh=True)
-        self._tokens[wanted] = token
-        self._accounts[wanted] = account
+        with self._session_lock:
+            token, _account = self._acquire(list(wanted),
+                                            allow_interactive=False,
+                                            force_refresh=True)
+            self._tokens[wanted] = token
         return token
 
     def get_token_for_url(self, url: str) -> str:

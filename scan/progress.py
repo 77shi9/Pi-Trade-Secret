@@ -10,6 +10,7 @@ permission read), never per file.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 
@@ -19,6 +20,7 @@ class ProgressReporter:
     def __init__(self, logger: logging.Logger | None = None,
                  *, delta_log_interval_seconds: float = 10.0) -> None:
         self.logger = logger or logging.getLogger("s3scope.progress")
+        self._lock = threading.Lock()
         self.started = time.perf_counter()
         self.items = 0
         self.unique_total = 0
@@ -72,9 +74,10 @@ class ProgressReporter:
                       f"独立作用域的权限")
 
     def permission_done(self, library_title: str, path: str) -> None:
-        self.unique_done += 1
-        self._log(f"[{library_title}] 权限读取 {self.unique_done}/"
-                  f"{self.unique_total}: {path}")
+        with self._lock:
+            self.unique_done += 1
+            done, total = self.unique_done, self.unique_total
+        self._log(f"[{library_title}] 权限读取 {done}/{total}: {path}")
 
     def done(self, total_objects: int, total_unique: int,
              request_total: int) -> None:

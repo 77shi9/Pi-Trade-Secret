@@ -18,6 +18,7 @@ category for the M4 research comparison.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -94,14 +95,16 @@ class CountingClient:
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
+        self._lock = threading.Lock()
         self.counts: Counter[str] = Counter()
         self.elapsed: Counter[str] = Counter()
 
     def _timed(self, category: str, call):
-        self.counts[category] += 1
         started = time.perf_counter()
         result = call()
-        self.elapsed[category] += time.perf_counter() - started
+        with self._lock:
+            self.counts[category] += 1
+            self.elapsed[category] += time.perf_counter() - started
         return result
 
     def get_json(self, url: str, **kwargs: Any) -> Any:
@@ -123,10 +126,12 @@ class CountingClient:
             try:
                 page = next(generator)
             except StopIteration:
-                self.elapsed[category] += _time.perf_counter() - started
+                with self._lock:
+                    self.elapsed[category] += _time.perf_counter() - started
                 return
-            self.elapsed[category] += _time.perf_counter() - started
-            self.counts[category] += 1
+            with self._lock:
+                self.elapsed[category] += _time.perf_counter() - started
+                self.counts[category] += 1
             yield page
 
     @property
@@ -194,6 +199,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
         site_links: dict[tuple, dict] = {}
         link_rows = 0
         grant_rows = 0
+        logical_permission_reads = 0
         scope_graph_updates: list[tuple[str, str | None, str | None]] = []
 
         def bucket_site(parsed: dict) -> None:
@@ -211,6 +217,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
             scope_id = f"list:{library['list_guid']}"
             try:
                 root_permissions = expansion.expand_library_root(counting, library["drive_id"])
+                logical_permission_reads += 1
             except Exception as error:
                 errors.append({"stage": "phase2", "target": library["title"],
                                "error": str(error)})
@@ -244,6 +251,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
             )
             for item, permissions, graph_id in unique_results:
                 item_scope = f"item:{library['list_guid']}:{item['item_id']}"
+                logical_permission_reads += 1
                 scope_graph_updates.append((item_scope, library["drive_id"], graph_id))
                 for parsed in permissions:
                     if parsed["inherited"]:
@@ -294,7 +302,9 @@ def run_scan(site_url: str, db_path: str | Path, *,
             "inherited_objects": total_objects - total_unique,
             "inheritance_rate": round((total_objects - total_unique) / total_objects * 100, 2)
                                 if total_objects else 0.0,
-            "permission_reads": counting.counts.get("graph_permissions", 0),
+            "permission_reads": logical_permission_reads,
+            "permission_requests": (counting.counts.get("graph_permissions", 0)
+                                    + counting.counts.get("graph_batch", 0)),
             "requests": {**dict(counting.counts), "total": counting.total},
             "stage_seconds": {
                 "file_enumeration": round(counting.elapsed.get("sp_items", 0), 2),
@@ -319,16 +329,21 @@ def run_scan(site_url: str, db_path: str | Path, *,
         completed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         writer.finalize(stats, errors, status=status, completed_at=completed_at)
         progress.done(total_objects, total_unique, counting.total)
-        try:
-            # keep the database exactly equal to the current site state;
-            # history is preserved in snapshots
-            from store.maintenance import prune_stale
-            prune_result = prune_stale(conn)
-            if prune_result["total"]:
-                LOGGER.info("[SCAN] pruned %d stale rows (deleted from site)",
-                            prune_result["total"])
-        except Exception as prune_error:
-            LOGGER.warning("[SCAN] stale prune skipped: %s", prune_error)
+        if status == "success":
+            # prune ONLY after a complete scan: a partial scan has not seen
+            # every object, so stale rows may still exist on the site —
+            # deleting them here would silently wipe valid inventory
+            try:
+                from store.maintenance import prune_stale
+                prune_result = prune_stale(conn)
+                if prune_result["total"]:
+                    LOGGER.info("[SCAN] pruned %d stale rows (deleted from site)",
+                                prune_result["total"])
+            except Exception as prune_error:
+                LOGGER.warning("[SCAN] stale prune skipped: %s", prune_error)
+        else:
+            LOGGER.warning("[SCAN] partial scan: stale rows kept "
+                           "(prune requires a complete enumeration)")
         stats["run_id"] = run_id
         stats["status"] = status
         stats["db_path"] = str(db_path)

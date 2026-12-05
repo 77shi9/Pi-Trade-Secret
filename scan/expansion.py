@@ -181,14 +181,10 @@ def expand_permissions_batch(client: Any, library: dict,
                     errors.append({"stage": "phase2", "target": item["path"],
                                    "error": f"Graph id stale (404) and path "
                                             f"lookup found nothing: {item['path']!r}"})
-                    if progress is not None:
-                        progress.permission_done(library["title"], item["path"])
                 else:
                     errors.append({"stage": "phase2", "target": item["path"],
                                    "error": f"HTTP {status} for permissions of "
                                             f"{item['path']!r}: {body}"})
-                    if progress is not None:
-                        progress.permission_done(library["title"], item["path"])
             round_index += 1
         return results
 

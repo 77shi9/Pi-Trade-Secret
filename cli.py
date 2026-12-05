@@ -51,7 +51,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     rate_text = f"{rate:.2f}".rstrip("0").rstrip(".") if rate < 100 else "99.99+"
     print(f"继承率      {rate_text}%"
           f"  ({stats['inherited_objects']} 个对象未读取权限)")
-    print(f"权限读取    {stats['permission_reads']} 次（仅独立作用域）")
+    perm_requests = stats.get("permission_requests", stats["permission_reads"])
+    print(f"权限读取    {stats['permission_reads']} 项 "
+          f"（{perm_requests} 次请求，仅独立作用域）")
     print(f"API 请求    {stats['requests']['total']} 次")
     stage = stats["stage_seconds"]
     print(f"阶段耗时    枚举 {stage['file_enumeration']}s / "
