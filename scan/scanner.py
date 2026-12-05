@@ -103,8 +103,17 @@ class CountingClient:
         return self._timed(_classify(url), lambda: self._inner.get_json(url, **kwargs))
 
     def pages(self, url: str, **kwargs: Any):
+        import time as _time
         category = _classify(url)
-        for page in self._inner.pages(url, **kwargs):
+        generator = self._inner.pages(url, **kwargs)
+        while True:
+            started = _time.perf_counter()
+            try:
+                page = next(generator)
+            except StopIteration:
+                self.elapsed[category] += _time.perf_counter() - started
+                return
+            self.elapsed[category] += _time.perf_counter() - started
             self.counts[category] += 1
             yield page
 
@@ -269,12 +278,14 @@ def run_scan(site_url: str, db_path: str | Path, *,
             "permission_reads": counting.counts.get("graph_permissions", 0),
             "requests": {**dict(counting.counts), "total": counting.total},
             "stage_seconds": {
-                "file_enumeration": round(counting.elapsed.get("file_enumeration", 0), 2),
-                "permissions": round(counting.elapsed.get("permissions", 0), 2),
-                "id_map": round(counting.elapsed.get("id_map", 0), 2),
-                "groups": round(counting.elapsed.get("groups", 0), 2),
-                "other": round(sum(v for k, v in counting.elapsed.items()
-                                   if k not in STAGE_LABELS), 2),
+                "file_enumeration": round(counting.elapsed.get("sp_items", 0), 2),
+                "permissions": round(counting.elapsed.get("graph_permissions", 0), 2),
+                "id_map": round(counting.elapsed.get("graph_delta", 0)
+                                + counting.elapsed.get("graph_path_lookup", 0), 2),
+                "groups": round(counting.elapsed.get("sp_groups", 0)
+                                + counting.elapsed.get("sp_group_users", 0), 2),
+                "other": round(sum(secs for cat, secs in counting.elapsed.items()
+                                   if cat not in STAGE_LABELS), 2),
             },
             "grants": {
                 "role_assignment_rows": grant_rows,
