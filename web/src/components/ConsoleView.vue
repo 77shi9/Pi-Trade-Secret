@@ -42,7 +42,9 @@
         <el-button type="danger" :disabled="!plan.summary.executable" :loading="applying" @click="confirmApply">
           执行清理（{{ plan.summary.executable }} 项自动操作）
         </el-button>
-        <el-button v-if="applied" type="success" @click="doVerify">验证零残留</el-button>
+        <el-button v-if="applied" type="success" :loading="verifying" @click="doVerify">
+          验证零残留（会复扫全站，约需数分钟）
+        </el-button>
       </div>
 
       <el-alert v-if="applySummary" :type="applySummary.failed ? 'error' : 'success'" :closable="false" style="margin-top:12px"
@@ -53,6 +55,8 @@
                   :title="verifyResult.residual ? '仍有残留' : '✅ 零残留验证通过'"
                   :description="`清除后状态：${JSON.stringify(verifyResult.after)}`" />
       </template>
+      <el-alert v-else-if="verifying" type="info" :closable="false" style="margin-top:12px"
+                title="正在复扫验证…全站扫描需要数分钟，请勿关闭页面" />
     </template>
   </div>
 </template>
@@ -67,6 +71,7 @@ const plan = ref(null)
 const planning = ref(false)
 const applying = ref(false)
 const applied = ref(false)
+const verifying = ref(false)
 const applySummary = ref(null)
 const verifyResult = ref(null)
 
@@ -103,10 +108,12 @@ async function confirmApply() {
 }
 
 async function doVerify() {
+  verifying.value = true
   try {
     verifyResult.value = await api('/api/verify', {
       method: 'POST', body: JSON.stringify({ email: email.value })
     })
   } catch (e) { ElMessage.error(String(e)) }
+  finally { verifying.value = false }
 }
 </script>

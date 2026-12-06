@@ -60,6 +60,10 @@
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="currentJob && currentJob.status === 'running'" style="margin-top:8px">
+        <el-alert type="primary" :closable="false"
+                  :title="`\u626b\u63cf\u8fdb\u884c\u4e2d ${currentJob.progress.elapsed} \u2014 ${currentJob.progress.phase} | \u5df2\u679a\u4e3e ${currentJob.progress.items} \u9879 | \u6743\u9650 ${currentJob.progress.permissions_done}/${currentJob.progress.permissions_total || '-'}`" />
+      </div>
       <pre v-if="currentLines.length" class="progress-pre">{{ currentLines.join('\n') }}</pre>
     </el-card>
   </div>
@@ -135,38 +139,43 @@ async function startScan() {
 
 async function pollUntilDone() {
   for (let i = 0; i < 2400; i++) {
-    const job = overviewLatest()
-    if (job && job.status !== 'running') return
     await new Promise(r => setTimeout(r, 1500))
-    try { scans.value = (await api('/api/scans')).scans } catch {}
+    await pollRunning()
+    scans.value = (await api('/api/scans')).scans
+    const still = scans.value.find(s => s.status === 'running')
+    if (!still && currentJob.value && currentJob.value.status !== 'running') {
+      await load()
+      return
+    }
   }
 }
 
-function overviewLatest() {
-  const running = scans.value.find(s => s.status === 'running')
-  return running ? pollCache[running.run_id] : null
-}
-const pollCache = {}
+const currentJob = ref(null)          // live state of the running scan
+const currentLines = computed(() => currentJob.value?.lines || [])
+
 function currentProgress(run_id) {
-  return pollCache[run_id]?.progress?.phase || 'running'
+  return currentJob.value?.run_id === run_id
+    ? (currentJob.value.progress.phase || 'running')
+    : 'running'
 }
-function currentLines() { return pollCache[Object.keys(pollCache).pop()]?.lines || [] }
 
 async function pollRunning() {
   const running = scans.value.find(s => s.status === 'running')
   if (!running) return
-  const state = await api(`/api/scans/${running.run_id}`)
-  pollCache[running.run_id] = state
+  try { currentJob.value = await api(`/api/scans/${running.run_id}`) } catch {}
 }
+
+function onResize() { charts.forEach(c => c.resize()) }
 
 onMounted(async () => {
   await load()
-  timer = setInterval(async () => {
-    await pollRunning()
-    if (scans.value.some(s => s.status === 'running')) {
-      await load()   // cheap enough at weekly cadence; refresh live row
-    }
-  }, 5000)
+  await pollRunning()
+  timer = setInterval(pollRunning, 3000)
+  window.addEventListener('resize', onResize)
 })
-onUnmounted(() => { clearInterval(timer); charts.forEach(c => c.dispose()) })
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('resize', onResize)
+  charts.forEach(c => c.dispose())
+})
 </script>
