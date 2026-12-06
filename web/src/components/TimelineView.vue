@@ -51,12 +51,17 @@ function render(runs) {
   })
 }
 
+function onResize() { instance?.resize() }
+
 onMounted(async () => {
   const data = await api('/api/timeline')
   removals.value = data.removals
   await nextTick()
   render(data.runs)
-  window.addEventListener('resize', () => instance?.resize())
+  window.addEventListener('resize', onResize)
 })
-onUnmounted(() => instance?.dispose())
+onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
+  instance?.dispose()
+})
 </script>

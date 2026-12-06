@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +40,7 @@ class ScanBody(BaseModel):
     site_url: str | None = None
 
 
-_registry = ScanRegistry()
-_scan_thread: threading.Thread | None = None
+# registry is per-app instance (no cross-app shared state)
 
 
 def _site_url_from_db(db_path: str) -> str:
@@ -69,6 +67,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     """
     db_path = str(db_path)
     app = FastAPI(title="s3scope 治理平台 API", version="M5")
+    registry = ScanRegistry()   # per-app instance (test isolation)
     app.state.db_path = db_path
     app.state.default_site_url = site_url
     app.state.scan_client = scan_client
@@ -211,7 +210,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
 
         stats = json.loads(last_run["stats_json"] or "{}") if last_run else {}
         errors = json.loads(last_run["errors_json"] or "[]") if last_run else []
-        job = _registry.current()
+        job = registry.current()
         return {
             "schema_version": status["schema_version"],
             "db_size_bytes": _db_size_bytes(),
@@ -317,7 +316,6 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         try:
             client = app.state.apply_client
             if client is None:
-                from remediate.apply import _get_digest  # noqa: F401  (availability)
                 client = ScHttpClient(TokenSession())
             summary = execute_plan(plan, conn, site_url, client=client,
                                    apply_changes=bool(body.confirm))
@@ -358,7 +356,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         if not site:
             raise HTTPException(400, "无法确定站点 URL")
         try:
-            job = _registry.start(site)
+            job = registry.start(site)
         except RuntimeError as error:
             raise HTTPException(409, str(error))
 
@@ -380,11 +378,11 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
 
     @app.get("/api/scans")
     def scans_list() -> dict:
-        return {"scans": _registry.list_jobs()}
+        return {"scans": registry.list_jobs()}
 
     @app.get("/api/scans/{run_id}")
     def scans_detail(run_id: str) -> dict:
-        job = _registry.get(run_id)
+        job = registry.get(run_id)
         if job is None:
             raise HTTPException(404, f"扫描任务不存在: {run_id}")
         return job.snapshot_state()

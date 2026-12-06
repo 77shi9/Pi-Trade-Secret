@@ -4,6 +4,7 @@
       <div style="display:flex;gap:10px;align-items:center">
         <el-input v-model="keyword" placeholder="搜索组名 / 成员邮箱 / 姓名" style="max-width:360px" clearable />
         <el-tag type="info">共 {{ filtered.length }} 组 / {{ totalMembers }} 成员</el-tag>
+        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
       </div>
     </el-card>
 
@@ -41,12 +42,17 @@ import { api } from '../api'
 const groups = ref([])
 const keyword = ref('')
 const totalMembers = ref(0)
+const loading = ref(false)
 
-onMounted(async () => {
-  const data = await api('/api/groups')
-  groups.value = data.groups
-  totalMembers.value = data.total_members
-})
+async function load() {
+  loading.value = true
+  try {
+    const data = await api('/api/groups')
+    groups.value = data.groups
+    totalMembers.value = data.total_members
+  } finally { loading.value = false }
+}
+onMounted(load)
 
 const filtered = computed(() => {
   const k = keyword.value.trim().toLowerCase()
