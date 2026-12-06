@@ -1,6 +1,21 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+██ v10.0 | 2026-12-05 | M5：API 服务层（前端阶段第一步）██
+  新增: server/ —— FastAPI 应用工厂 + 后台扫描任务注册表
+        + 进度镜像 Reporter（复用 ProgressReporter，零扫描器改动）
+  API:  overview / members/{email}/grants / snapshots(create,list,diff)
+        / plans / apply(confirm 才写) / verify / scan(后台线程)
+        / scans 列表与详情
+  设计: server 只调后端公共函数（query_grants/build_plan/execute_plan/
+        verify_user/run_scan/snapshot API），后端零改动；
+        apply/verify 需 confirm 或显式请求；服务默认监听本机
+  依赖: +fastapi +uvicorn +httpx（新增三个，现有依赖不变）
+  实机: uvicorn 启动 /docs 200 / 后台扫描 success / 进度行采集正常
+  测试: 60 个全过（新增 9 个 API 测试，含并发扫描 409、dry-run）
+
+v9.3 | 2026-12-05 | 项目审查修复版（并发安全 + 数据安全 + 显示语义）
+
 ██████ BASE 3.0（大规模生产基线，tag: base-3.0，= v9.3）██████
 
 定版依据（BPHE RDE Engineering，202,881 对象，两轮生产实测）：

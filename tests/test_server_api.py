@@ -1,0 +1,141 @@
+"""M5 API tests: FastAPI layer over a production-shaped fake database.
+
+All endpoints are exercised through TestClient against a database seeded by
+the FakeClient scan; scan/apply/verify use injected fake clients so no real
+HTTP happens.
+"""
+
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from fastapi.testclient import TestClient
+
+from scan.scanner import run_scan
+from server.app import create_app
+from tests.test_m1_scanner import FakeClient
+from tests.test_m3 import FakeApplyClient
+
+
+class ServerApiTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.db_path = str(Path(cls.tmp.name) / "governance.sqlite3")
+        cls.fake = FakeClient()
+        run_scan("https://danfoss.sharepoint.com/sites/TS", cls.db_path,
+                 client=cls.fake)
+        cls.app = create_app(cls.db_path, "https://danfoss.sharepoint.com/sites/TS",
+                             scan_client=FakeClient(), apply_client=FakeApplyClient())
+        cls.client = TestClient(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_overview(self):
+        r = self.client.get("/api/overview")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["tables"]["objects"], 6)
+        self.assertEqual(data["tables"]["role_assignments"], 3)
+        self.assertEqual(data["last_run"]["status"], "success")
+        self.assertEqual(data["last_run"]["objects"]["total"], 6)
+        self.assertFalse(data["scan_running"])
+
+    def test_member_grants(self):
+        r = self.client.get("/api/members/writer@danfoss.com/grants")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(len(data["direct_grants"]), 1)
+        self.assertEqual(data["direct_grants"][0]["root_path"], "/sites/TS/Docs/sub")
+
+    def test_member_grants_unknown_email_is_empty(self):
+        r = self.client.get("/api/members/nobody@x.com/grants")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["direct_grants"], [])
+
+    def test_snapshots_create_list_diff(self):
+        r = self.client.post("/api/snapshots", json={"trigger": "api 基线"})
+        self.assertEqual(r.status_code, 200)
+        r = self.client.get("/api/snapshots")
+        self.assertGreaterEqual(len(r.json()["snapshots"]), 1)
+        # diff with only one snapshot -> 400 with explanation
+        r = self.client.get("/api/snapshots/diff")
+        self.assertEqual(r.status_code, 400)
+
+    def test_plan_creation(self):
+        r = self.client.post("/api/plans", json={"email": "writer@danfoss.com"})
+        self.assertEqual(r.status_code, 200)
+        plan = r.json()
+        self.assertEqual(plan["target_email"], "writer@danfoss.com")
+        delete_ops = [op for op in plan["operations"]
+                      if op["op"] == "delete_role_assignment"]
+        self.assertEqual(len(delete_ops), 1)
+        self.assertIn("ui_links", delete_ops[0])
+
+    def test_apply_dry_run_and_confirm(self):
+        plan = self.client.post("/api/plans",
+                                json={"email": "writer@danfoss.com"}).json()
+        # dry-run (no confirm): preview, no changes
+        r = self.client.post("/api/apply", json={"plan": plan, "confirm": False})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["apply_changes"])
+        self.assertEqual(r.json()["summary"]["executed"], 0)
+        # confirm: executes (against injected FakeClient — no real HTTP)
+        r = self.client.post("/api/apply", json={"plan": plan, "confirm": True})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["summary"]["ok"], 1)
+
+    def test_verify(self):
+        class NoopClient(FakeClient):
+            pass
+
+        r = self.client.post("/api/verify",
+                             json={"email": "nobody@x.com"})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["residual"])
+
+    def test_scan_background_and_progress(self):
+        r = self.client.post("/api/scan", json={})
+        self.assertEqual(r.status_code, 200)
+        run_id = r.json()["run_id"]
+        # wait for the background thread to finish (bounded)
+        for _ in range(100):
+            state = self.client.get(f"/api/scans/{run_id}").json()
+            if state["status"] != "running":
+                break
+            time.sleep(0.05)
+        self.assertIn(state["status"], ("success", "partial"))
+        self.assertGreater(state["progress"]["items"], 0)
+        self.assertGreater(len(state["lines"]), 0)
+        listing = self.client.get("/api/scans").json()
+        self.assertIn(run_id, [s["run_id"] for s in listing["scans"]])
+
+    def test_concurrent_scan_rejected(self):
+        # start a scan against a slow client, then a second start must 409
+        class SlowClient(FakeClient):
+            def get_json(self, url, **kw):
+                import time
+                time.sleep(0.15)
+                return super().get_json(url, **kw)
+
+        self.app.state.scan_client = SlowClient()
+        r = self.client.post("/api/scan", json={})
+        self.assertEqual(r.status_code, 200)
+        r2 = self.client.post("/api/scan", json={})
+        self.assertEqual(r2.status_code, 409)
+        for _ in range(100):
+            state = self.client.get(f"/api/scans/{r.json()['run_id']}").json()
+            if state["status"] != "running":
+                break
+            time.sleep(0.05)
+        self.app.state.scan_client = FakeClient()
+
+
+if __name__ == "__main__":
+    unittest.main()
