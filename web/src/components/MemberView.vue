@@ -79,6 +79,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { api, roleTagType } from '../api'
 
 const props = defineProps({ initialEmail: { type: String, default: '' } })
@@ -90,13 +91,15 @@ const planning = ref(false)
 
 watch(() => props.initialEmail, (v) => {
   if (v) { email.value = v; search() }
-})
+}, { immediate: true })
 
 async function search() {
   if (!email.value) return
   loading.value = true
   plan.value = null
-  try { report.value = await api(`/api/members/${encodeURIComponent(email.value)}/grants`) }
+  try {
+    report.value = await api(`/api/members/${encodeURIComponent(email.value)}/grants`)
+  } catch (e) { ElMessage.error(String(e)) }
   finally { loading.value = false }
 }
 

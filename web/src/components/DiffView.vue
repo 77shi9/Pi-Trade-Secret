@@ -64,10 +64,12 @@ const result = ref(null)
 const loading = ref(false)
 
 onMounted(async () => {
-  snapshots.value = (await api('/api/snapshots')).snapshots
+  try { snapshots.value = (await api('/api/snapshots')).snapshots }
+  catch (e) { ElMessage.error(String(e)); return }
   if (snapshots.value.length >= 2) {
     a.value = snapshots.value[snapshots.value.length - 2].snapshot_id
     b.value = snapshots.value[snapshots.value.length - 1].snapshot_id
+    await run()
   }
 })
 

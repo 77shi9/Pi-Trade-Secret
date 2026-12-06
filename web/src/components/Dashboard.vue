@@ -71,6 +71,7 @@
 
 <script setup>
 import { onMounted, ref, computed, onUnmounted, nextTick } from 'vue'
+import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { api } from '../api'
 
@@ -121,8 +122,10 @@ function renderCharts() {
 }
 
 async function load() {
-  overview.value = await api('/api/overview')
-  scans.value = (await api('/api/scans')).scans
+  try {
+    overview.value = await api('/api/overview')
+    scans.value = (await api('/api/scans')).scans
+  } catch (e) { ElMessage.error(`加载失败：${e}`); return }
   await nextTick()
   renderCharts()
 }
@@ -133,7 +136,9 @@ async function startScan() {
     await api('/api/scan', { method: 'POST', body: JSON.stringify({}) })
     await pollUntilDone()
     await load()
-  } catch (e) { /* 409 = already running */ }
+  } catch (e) {
+    ElMessage.warning(String(e).startsWith('409') ? '已有扫描在运行中' : `启动失败：${e}`)
+  }
   starting.value = false
 }
 

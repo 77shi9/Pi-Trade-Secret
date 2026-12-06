@@ -9,7 +9,7 @@
       </div>
     </el-card>
 
-    <el-table :data="filtered" size="small" stripe border style="margin-top:12px">
+    <el-table :data="paged" size="small" stripe border style="margin-top:12px">
       <el-table-column type="expand">
         <template #default="{row}">
           <div style="padding:8px 24px">
@@ -32,7 +32,10 @@
       </el-table-column>
       <el-table-column prop="name" label="姓名" min-width="120" />
       <el-table-column label="组" width="70">
-        <template #default="{row}">{{ row.group_count - row.system_groups }}</template>
+        <template #default="{row}">
+          <el-tag v-if="row.group_count - row.system_groups" size="small">{{ row.group_count - row.system_groups }}</el-tag>
+          <span v-else>0</span>
+        </template>
       </el-table-column>
       <el-table-column label="直接授权" width="90">
         <template #default="{row}">
@@ -53,6 +56,9 @@
         </template>
       </el-table-column>
     </el-table>
+    <el-pagination style="margin-top:10px;justify-content:flex-end" layout="total, prev, pager, next, sizes"
+                   :total="filtered.length" v-model:current-page="page" v-model:page-size="pageSize"
+                   :page-sizes="[20, 50, 100, 200]" />
   </div>
 </template>
 
@@ -66,6 +72,8 @@ const members = ref([])
 const keyword = ref('')
 const onlyException = ref(false)
 const loading = ref(false)
+const page = ref(1)
+const pageSize = ref(50)
 const isSystem = (name) => name.startsWith('Limited Access') || name.startsWith('SharingLinks.')
 
 const filtered = computed(() => {
@@ -78,6 +86,11 @@ const filtered = computed(() => {
   return list.filter(m =>
     (m.email || '').toLowerCase().includes(k) ||
     (m.name || '').toLowerCase().includes(k))
+})
+
+const paged = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return filtered.value.slice(start, start + pageSize.value)
 })
 
 async function load() {

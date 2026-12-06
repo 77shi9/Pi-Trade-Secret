@@ -37,6 +37,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { api } from '../api'
 
 const groups = ref([])
@@ -50,7 +51,8 @@ async function load() {
     const data = await api('/api/groups')
     groups.value = data.groups
     totalMembers.value = data.total_members
-  } finally { loading.value = false }
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { loading.value = false }
 }
 onMounted(load)
 

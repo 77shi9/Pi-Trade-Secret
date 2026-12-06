@@ -7,7 +7,7 @@
           <el-button size="small" @click="load">刷新</el-button>
         </div>
       </template>
-      <el-table :data="runs" size="small" stripe border>
+      <el-table :data="paged" size="small" stripe border>
         <el-table-column type="expand">
           <template #default="{row}">
             <div style="padding:8px 24px" v-if="row.errors.length">
@@ -43,18 +43,27 @@
         </el-table-column>
         <el-table-column prop="started_at" label="开始时间" min-width="170" />
       </el-table>
+      <el-pagination style="margin-top:10px;justify-content:flex-end" layout="total, prev, pager, next"
+                     :total="runs.length" v-model:current-page="page" :page-size="30" />
     </el-card>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { api } from '../api'
 
 const runs = ref([])
+const page = ref(1)
+const paged = computed(() => {
+  const start = (page.value - 1) * 30
+  return runs.value.slice(start, start + 30)
+})
 
 async function load() {
-  runs.value = (await api('/api/history?limit=200')).runs
+  try { runs.value = (await api('/api/history?limit=200')).runs }
+  catch (e) { ElMessage.error(String(e)) }
 }
 onMounted(load)
 </script>
