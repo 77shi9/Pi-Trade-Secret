@@ -68,6 +68,14 @@ class ServerApiTest(unittest.TestCase):
         r = self.client.get("/api/snapshots/diff")
         self.assertEqual(r.status_code, 400)
 
+    def test_timeline(self):
+        r = self.client.get("/api/timeline")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertGreaterEqual(len(data["runs"]), 1)
+        self.assertIn("removals", data)
+        self.assertIn("snapshots", data)
+
     def test_plan_creation(self):
         r = self.client.post("/api/plans", json={"email": "writer@danfoss.com"})
         self.assertEqual(r.status_code, 200)

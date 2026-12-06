@@ -84,5 +84,31 @@ class SchemaTest(unittest.TestCase):
             conn.close()
 
 
+class SchemaV3MigrationTest(unittest.TestCase):
+    def test_migration_v2_to_v3_creates_object_removals(self):
+        conn = connect(":memory:")
+        try:
+            # build a v2 database manually (tables without object_removals)
+            from store.schema import TABLES, INDEXES
+            for name, ddl in TABLES.items():
+                if name != "object_removals":
+                    conn.execute(ddl)
+            for ddl in INDEXES:
+                if "idx_removals_time" not in ddl:
+                    conn.execute(ddl)
+            conn.execute("PRAGMA user_version = 2")
+            result = init_schema(conn)
+            self.assertEqual(result["migrated_from"], 2)
+            self.assertEqual(result["schema_version"], SCHEMA_VERSION)
+            present = {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertIn("object_removals", present)
+            indexes = {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'")}
+            self.assertIn("idx_removals_time", indexes)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()

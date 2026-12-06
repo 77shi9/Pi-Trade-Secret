@@ -9,6 +9,7 @@
         <el-tab-pane label="仪表盘" name="dashboard"><Dashboard /></el-tab-pane>
         <el-tab-pane label="成员权限查询" name="member"><MemberView /></el-tab-pane>
         <el-tab-pane label="变化对比" name="diff"><DiffView /></el-tab-pane>
+        <el-tab-pane label="时间线" name="timeline"><TimelineView /></el-tab-pane>
         <el-tab-pane label="治理操作台" name="console"><ConsoleView /></el-tab-pane>
       </el-tabs>
     </el-main>

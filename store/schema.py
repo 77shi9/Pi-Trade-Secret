@@ -20,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -180,6 +180,17 @@ TABLES: dict[str, str] = {
             PRIMARY KEY (snapshot_id, row_number)
         )
     """,
+    "object_removals": """
+        CREATE TABLE IF NOT EXISTS object_removals (
+            run_id TEXT NOT NULL,             -- scan that observed the removal
+            removed_at TEXT NOT NULL,
+            object_key TEXT NOT NULL,
+            object_type TEXT,
+            path TEXT,
+            name TEXT,
+            PRIMARY KEY (run_id, object_key)
+        )
+    """,
     "audit_log": """
         CREATE TABLE IF NOT EXISTS audit_log (
             action_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -229,6 +240,18 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
         "ALTER TABLE role_assignments ADD COLUMN permission_id TEXT",
         "ALTER TABLE permission_scopes ADD COLUMN graph_drive_id TEXT",
         "ALTER TABLE permission_scopes ADD COLUMN graph_item_id TEXT",
+    ),
+    3: (
+        """CREATE TABLE IF NOT EXISTS object_removals (
+            run_id TEXT NOT NULL,
+            removed_at TEXT NOT NULL,
+            object_key TEXT NOT NULL,
+            object_type TEXT,
+            path TEXT,
+            name TEXT,
+            PRIMARY KEY (run_id, object_key)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_removals_time ON object_removals(removed_at)",
     ),
 }
 

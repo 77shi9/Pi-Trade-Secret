@@ -52,10 +52,33 @@ def prune_snapshots(conn: sqlite3.Connection, keep: int = 10) -> dict:
 
 
 def prune_stale(conn: sqlite3.Connection) -> dict:
-    """Delete current-state rows not seen in the latest full scan."""
+    """Delete current-state rows not seen in the latest full scan.
+
+    Objects deleted from the site are recorded in object_removals first,
+    so content history (what disappeared and when) survives the cleanup.
+    """
+    from datetime import datetime, timezone
+
     latest = get_latest_full_run(conn)
     if not latest:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+
+    # record disappearing objects before deleting them
+    removed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stale_objects = conn.execute(
+        "SELECT object_key, object_type, path, name FROM objects "
+        "WHERE last_seen_run_id IS NOT NULL AND last_seen_run_id != ?",
+        (latest,),
+    ).fetchall()
+    if stale_objects:
+        conn.executemany(
+            "INSERT OR IGNORE INTO object_removals"
+            "(run_id, removed_at, object_key, object_type, path, name) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [(latest, removed_at, r["object_key"], r["object_type"],
+              r["path"], r["name"]) for r in stale_objects],
+        )
+
     removed: dict[str, int] = {}
     for table, column in _CURRENT_TABLES:
         cursor = conn.execute(
@@ -65,4 +88,5 @@ def prune_stale(conn: sqlite3.Connection) -> dict:
         removed[table] = cursor.rowcount
     conn.commit()
     return {"latest_run_id": latest, "removed": removed,
+            "objects_removals_recorded": len(stale_objects),
             "total": sum(removed.values())}

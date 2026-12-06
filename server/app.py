@@ -294,6 +294,37 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             raise HTTPException(404, f"扫描任务不存在: {run_id}")
         return job.snapshot_state()
 
+    # ------------------------------------------------------------ timeline --
+    @app.get("/api/timeline")
+    def timeline() -> dict:
+        conn = open_db()
+        try:
+            runs = []
+            for row in conn.execute(
+                "SELECT run_id, started_at, completed_at, status, stats_json "
+                "FROM scan_runs WHERE scan_mode = 'scope_full' "
+                "ORDER BY started_at, rowid"
+            ).fetchall():
+                stats = json.loads(row["stats_json"] or "{}")
+                runs.append({
+                    "run_id": row["run_id"],
+                    "started_at": row["started_at"],
+                    "status": row["status"],
+                    "objects": (stats.get("objects") or {}).get("total"),
+                    "unique_scopes": (stats.get("unique_scopes") or {}).get("total"),
+                    "inheritance_rate": stats.get("inheritance_rate"),
+                })
+            removals = [
+                dict(row) for row in conn.execute(
+                    "SELECT removed_at, object_type, path, name FROM object_removals "
+                    "ORDER BY removed_at DESC, path LIMIT 300"
+                ).fetchall()
+            ]
+            return {"runs": runs, "removals": removals,
+                    "snapshots": list_snapshots(conn)}
+        finally:
+            conn.close()
+
     # ------------------------------------------------------- static (M6) --
     web_dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     if web_dist.exists():
