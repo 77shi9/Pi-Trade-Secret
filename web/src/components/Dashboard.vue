@@ -7,6 +7,12 @@
       <el-col :span="5"><el-card><div class="stat-card"><div class="num">{{ n(overview.tables.role_assignments) }}</div><div class="label">角色授权行</div></div></el-card></el-col>
       <el-col :span="5"><el-card><div class="stat-card"><div class="num" :style="{color: statusColor}">{{ overview.last_run?.status || '—' }}</div><div class="label">最近扫描状态</div></div></el-card></el-col>
     </el-row>
+    <el-row :gutter="12" style="margin-top:12px">
+      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ dbSize }}</div><div class="label">数据库大小</div></div></el-card></el-col>
+      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ overview.groups_count }}</div><div class="label">站点组</div></div></el-card></el-col>
+      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ n(overview.tables.site_group_members) }}</div><div class="label">组成员记录</div></div></el-card></el-col>
+      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:16px">{{ overview.last_scan_time?.replace('T',' ').slice(0,16) || '—' }}</div><div class="label">上次扫描时间</div></div></el-card></el-col>
+    </el-row>
 
     <el-alert v-if="overview?.scan_running" type="warning" :closable="false"
               style="margin-top:12px" title="后台扫描进行中…（见下方进度）" />
@@ -73,6 +79,11 @@ let timer = null
 let charts = []
 
 const n = (v) => v ?? '—'
+const dbSize = computed(() => {
+  const b = overview.value?.db_size_bytes || 0
+  return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB'
+                     : (b / 1024).toFixed(1) + ' KB'
+})
 const statusColor = computed(() => {
   const s = overview.value?.last_run?.status
   return s === 'success' ? '#1f7a33' : s ? '#b45309' : '#6b7280'

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -90,6 +91,88 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         return site.rstrip("/")
 
     # ------------------------------------------------------------- overview --
+    def _db_size_bytes() -> int:
+        try:
+            size = os.path.getsize(db_path)
+            wal = db_path + "-wal"
+            if os.path.exists(wal):
+                size += os.path.getsize(wal)
+            return size
+        except OSError:
+            return 0
+
+    @app.get("/api/groups")
+    def groups() -> dict:
+        conn = open_db()
+        try:
+            latest = get_latest_full_run(conn)
+            if not latest:
+                return {"groups": [], "total_members": 0}
+            rows = conn.execute(
+                "SELECT g.group_id, g.group_name, g.description, "
+                "(SELECT COUNT(*) FROM site_group_members m "
+                " WHERE m.site_id = g.site_id AND m.group_id = g.group_id "
+                "   AND m.last_seen_run_id = g.last_seen_run_id) AS member_count "
+                "FROM site_groups g WHERE g.last_seen_run_id = ? "
+                "ORDER BY g.group_id", (latest,)).fetchall()
+            members_by_group: dict[int, list] = {}
+            for m in conn.execute(
+                "SELECT group_id, member_key, member_email, member_name, member_login, "
+                "member_type FROM site_group_members WHERE last_seen_run_id = ?",
+                (latest,)).fetchall():
+                members_by_group.setdefault(m["group_id"], []).append({
+                    "email": m["member_email"], "name": m["member_name"],
+                    "login": m["member_login"], "type": m["member_type"],
+                })
+            groups = []
+            total = 0
+            for r in rows:
+                gid = r["group_id"]
+                name = r["group_name"] or ""
+                is_system = name.startswith("Limited Access") or name.startswith("SharingLinks.")
+                members = members_by_group.get(gid, [])
+                total += len(members)
+                groups.append({
+                    "group_id": gid, "group_name": name,
+                    "description": r["description"],
+                    "is_system": is_system,
+                    "member_count": r["member_count"],
+                    "members": members,
+                })
+            return {"groups": groups, "total_members": total}
+        finally:
+            conn.close()
+
+    @app.get("/api/history")
+    def history(limit: int = 200) -> dict:
+        conn = open_db()
+        try:
+            runs = []
+            for row in conn.execute(
+                "SELECT run_id, scan_mode, status, started_at, completed_at, "
+                "stats_json, errors_json FROM scan_runs "
+                "ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,)
+            ).fetchall():
+                stats = json.loads(row["stats_json"] or "{}")
+                errors = json.loads(row["errors_json"] or "[]")
+                runs.append({
+                    "run_id": row["run_id"],
+                    "scan_mode": row["scan_mode"],
+                    "status": row["status"],
+                    "started_at": row["started_at"],
+                    "completed_at": row["completed_at"],
+                    "objects": (stats.get("objects") or {}).get("total"),
+                    "unique_scopes": (stats.get("unique_scopes") or {}).get("total"),
+                    "requests": (stats.get("requests") or {}).get("total"),
+                    "permission_reads": stats.get("permission_reads"),
+                    "duration_seconds": stats.get("duration_seconds"),
+                    "error_count": len(errors),
+                    "errors": errors[:3],
+                })
+            return {"runs": runs}
+        finally:
+            conn.close()
+
     @app.get("/api/overview")
     def overview() -> dict:
         conn = open_db()
@@ -108,6 +191,15 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                              "sharing_links", "site_groups", "site_group_members",
                              "principals")
             }
+            latest = get_latest_full_run(conn)
+            groups_count = conn.execute(
+                "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id = ?",
+                (latest,)).fetchone()[0] if latest else 0
+            last_scan_time = conn.execute(
+                "SELECT started_at FROM scan_runs WHERE scan_mode='scope_full' "
+                "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+            ).fetchone()
+            last_scan_time = last_scan_time["started_at"] if last_scan_time else None
             top_scopes = [
                 dict(row) for row in conn.execute(
                     "SELECT scope_type, root_path, inheriting_count "
@@ -122,6 +214,9 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         job = _registry.current()
         return {
             "schema_version": status["schema_version"],
+            "db_size_bytes": _db_size_bytes(),
+            "groups_count": groups_count,
+            "last_scan_time": last_scan_time,
             "tables": tables,
             "last_run": {
                 "run_id": last_run["run_id"],

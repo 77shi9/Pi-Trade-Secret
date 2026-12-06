@@ -1,0 +1,60 @@
+<template>
+  <div class="page">
+    <el-card>
+      <div style="display:flex;gap:10px;align-items:center">
+        <el-input v-model="keyword" placeholder="搜索组名 / 成员邮箱 / 姓名" style="max-width:360px" clearable />
+        <el-tag type="info">共 {{ filtered.length }} 组 / {{ totalMembers }} 成员</el-tag>
+      </div>
+    </el-card>
+
+    <el-table :data="filtered" size="small" stripe border style="margin-top:12px"
+              row-key="group_id">
+      <el-table-column type="expand">
+        <template #default="{row}">
+          <div style="padding:8px 24px" v-if="row.members.length">
+            <el-table :data="row.members" size="small" border>
+              <el-table-column prop="email" label="邮箱" min-width="220" />
+              <el-table-column prop="name" label="姓名" min-width="140" />
+              <el-table-column prop="login" label="登录名" min-width="220" class="mono" />
+              <el-table-column prop="type" label="类型" width="110" />
+            </el-table>
+          </div>
+          <el-empty v-else description="无成员记录" :image-size="30" />
+        </template>
+      </el-table-column>
+      <el-table-column prop="group_id" label="ID" width="70" />
+      <el-table-column label="组名" min-width="280">
+        <template #default="{row}">
+          {{ row.group_name }}
+          <el-tag v-if="row.is_system" size="small" type="info" style="margin-left:6px">系统组</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="member_count" label="成员数" width="90" />
+    </el-table>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../api'
+
+const groups = ref([])
+const keyword = ref('')
+const totalMembers = ref(0)
+
+onMounted(async () => {
+  const data = await api('/api/groups')
+  groups.value = data.groups
+  totalMembers.value = data.total_members
+})
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return groups.value
+  return groups.value.filter(g =>
+    g.group_name.toLowerCase().includes(k) ||
+    g.members.some(m =>
+      (m.email || '').toLowerCase().includes(k) ||
+      (m.name || '').toLowerCase().includes(k)))
+})
+</script>

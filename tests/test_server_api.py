@@ -68,6 +68,35 @@ class ServerApiTest(unittest.TestCase):
         r = self.client.get("/api/snapshots/diff")
         self.assertEqual(r.status_code, 400)
 
+    def test_groups(self):
+        r = self.client.get("/api/groups")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["total_members"], 1)
+        owners = [g for g in data["groups"] if g["group_name"] == "TS Owners"]
+        self.assertEqual(len(owners), 1)
+        self.assertFalse(owners[0]["is_system"])
+        self.assertEqual(owners[0]["members"][0]["email"], "yong.hu@danfoss.com")
+        self.assertEqual(owners[0]["member_count"], 1)
+
+    def test_history(self):
+        r = self.client.get("/api/history")
+        self.assertEqual(r.status_code, 200)
+        runs = r.json()["runs"]
+        self.assertGreaterEqual(len(runs), 1)
+        top = runs[0]
+        self.assertEqual(top["status"], "success")
+        self.assertEqual(top["objects"], 6)
+        self.assertIn("duration_seconds", top)
+
+    def test_overview_new_fields(self):
+        r = self.client.get("/api/overview")
+        data = r.json()
+        self.assertIn("db_size_bytes", data)
+        self.assertGreater(data["db_size_bytes"], 0)
+        self.assertEqual(data["groups_count"], 1)
+        self.assertIsNotNone(data["last_scan_time"])
+
     def test_timeline(self):
         r = self.client.get("/api/timeline")
         self.assertEqual(r.status_code, 200)
