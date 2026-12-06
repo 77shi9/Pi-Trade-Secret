@@ -76,6 +76,21 @@ python .\cli.py status
 python -m unittest discover -s tests -v
 ```
 
+## 常态化运行（每周自动扫描）
+
+```powershell
+# 一次性注册（在公司电脑 PowerShell 中执行，默认每周一 07:00）
+powershell -ExecutionPolicy Bypass -File .\scripts\install_schedule.ps1
+
+# 立即手动测试一次
+schtasks /Run /TN "s3scope weekly scan"
+```
+
+每周任务自动执行：全量扫描 → 快照（append-only）→ 清理旧快照（保留 26 个），
+日志写在 `output\weekly\`。站点 URL / 保留数量在
+`scripts\weekly_scan.ps1` 顶部参数处修改。删除任务：
+`schtasks /Delete /TN "s3scope weekly scan" /F`。
+
 ## 依赖
 
 `pip install -r requirements.txt`（msal 必需；pandas/openpyxl 自 M2 起使用）

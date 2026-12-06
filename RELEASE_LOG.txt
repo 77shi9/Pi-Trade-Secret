@@ -1,6 +1,18 @@
 s3scope 版本日志（每次推送一个新版本，最新在最上面）
 =====================================================
 
+██ v11.0 | 2026-12-06 | P1：治理常态化（每周自动扫描）██
+  新增: scripts/weekly_scan.ps1 —— 每周作业：
+        全量扫描 → 快照（append-only）→ 清理旧快照（保留 26 个 ≈ 半年）
+        日志落 output/weekly/（自动保留最近 26 份）
+  新增: scripts/install_schedule.ps1 —— 一键注册 Windows 计划任务
+        （默认每周一 07:00，可改参数；幂等重装）
+  新增: scripts/uninstall_schedule.ps1
+  价值: 快照序列持续积累 → 时间线/变化对比/审计追溯的原始数据资产；
+        三个脚本均通过 PowerShell 语法校验
+
+v10.1 | 2026-12-06 | M6：可视化前端（Vue3 + Element Plus + ECharts）
+
 ██ v10.1 | 2026-12-06 | M6：可视化前端（Vue3 + Element Plus + ECharts）██
   新增: web/ —— Vite + Vue3 工程（源码）+ dist（构建产物入库，
         公司电脑无需 Node 即可使用）
