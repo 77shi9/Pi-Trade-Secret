@@ -1,0 +1,161 @@
+<template>
+  <div class="page">
+    <el-row :gutter="12" v-if="overview">
+      <el-col :span="5"><el-card><div class="stat-card"><div class="num">{{ n(overview.last_run?.objects?.total) }}</div><div class="label">对象总数</div></div></el-card></el-col>
+      <el-col :span="5"><el-card><div class="stat-card"><div class="num">{{ n(overview.last_run?.unique_scopes?.total) }}</div><div class="label">独立作用域（例外权限）</div></div></el-card></el-col>
+      <el-col :span="4"><el-card><div class="stat-card"><div class="num">{{ overview.last_run?.inheritance_rate ?? '—' }}%</div><div class="label">继承率</div></div></el-card></el-col>
+      <el-col :span="5"><el-card><div class="stat-card"><div class="num">{{ n(overview.tables.role_assignments) }}</div><div class="label">角色授权行</div></div></el-card></el-col>
+      <el-col :span="5"><el-card><div class="stat-card"><div class="num" :style="{color: statusColor}">{{ overview.last_run?.status || '—' }}</div><div class="label">最近扫描状态</div></div></el-card></el-col>
+    </el-row>
+
+    <el-alert v-if="overview?.scan_running" type="warning" :closable="false"
+              style="margin-top:12px" title="后台扫描进行中…（见下方进度）" />
+
+    <el-row :gutter="12" style="margin-top:12px">
+      <el-col :span="14">
+        <el-card>
+          <template #header>独立作用域覆盖 TOP10</template>
+          <div ref="scopeChart" style="height: 320px" />
+        </el-card>
+      </el-col>
+      <el-col :span="10">
+        <el-card>
+          <template #header>最近扫描阶段耗时（秒）</template>
+          <div ref="stageChart" style="height: 320px" />
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-card style="margin-top:12px">
+      <template #header>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span>扫描记录</span>
+          <div>
+            <el-button size="small" @click="load">刷新</el-button>
+            <el-button size="small" type="primary" :loading="starting" @click="startScan">
+              {{ overview?.scan_running ? '扫描进行中…' : '启动新扫描' }}
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <el-table :data="scans" size="small" stripe>
+        <el-table-column prop="run_id" label="运行 ID" min-width="200" />
+        <el-table-column prop="status" label="状态" width="90">
+          <template #default="{row}">
+            <el-tag :type="row.status === 'success' ? 'success' : row.status === 'running' ? 'primary' : 'danger'" size="small">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="started_at" label="开始" min-width="170" />
+        <el-table-column prop="finished_at" label="结束" min-width="170" />
+        <el-table-column label="进度" min-width="280">
+          <template #default="{row}">
+            <span v-if="row.status === 'running'">{{ currentProgress(row.run_id) }}</span>
+            <span v-else class="mono">—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <pre v-if="currentLines.length" class="progress-pre">{{ currentLines.join('\n') }}</pre>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref, computed, onUnmounted, nextTick } from 'vue'
+import * as echarts from 'echarts'
+import { api } from '../api'
+
+const overview = ref(null)
+const scans = ref([])
+const starting = ref(false)
+const scopeChart = ref(null)
+const stageChart = ref(null)
+let timer = null
+let charts = []
+
+const n = (v) => v ?? '—'
+const statusColor = computed(() => {
+  const s = overview.value?.last_run?.status
+  return s === 'success' ? '#1f7a33' : s ? '#b45309' : '#6b7280'
+})
+
+function renderCharts() {
+  const top = overview.value?.top_scopes || []
+  if (scopeChart.value && top.length) {
+    let chart = charts[0] || echarts.init(scopeChart.value)
+    charts[0] = chart
+    chart.setOption({
+      grid: { left: 260, right: 30, top: 10, bottom: 30 },
+      xAxis: { type: 'value' },
+      yAxis: { type: 'category', data: top.map(t => t.root_path?.split('/').pop() || t.root_path) },
+      series: [{ type: 'bar', data: top.map(t => t.inheriting_count),
+                 label: { show: true, position: 'right' } }],
+      tooltip: { trigger: 'axis' }
+    })
+  }
+  const st = overview.value?.last_run?.stage_seconds
+  if (stageChart.value && st) {
+    let chart = charts[1] || echarts.init(stageChart.value)
+    charts[1] = chart
+    chart.setOption({
+      tooltip: { trigger: 'axis' },
+      xAxis: { type: 'category', data: Object.keys(st) },
+      yAxis: { type: 'value' },
+      series: [{ type: 'bar', data: Object.values(st).map(v => Math.round(v*10)/10) }]
+    })
+  }
+}
+
+async function load() {
+  overview.value = await api('/api/overview')
+  scans.value = (await api('/api/scans')).scans
+  await nextTick()
+  renderCharts()
+}
+
+async function startScan() {
+  starting.value = true
+  try {
+    await api('/api/scan', { method: 'POST', body: JSON.stringify({}) })
+    await pollUntilDone()
+    await load()
+  } catch (e) { /* 409 = already running */ }
+  starting.value = false
+}
+
+async function pollUntilDone() {
+  for (let i = 0; i < 2400; i++) {
+    const job = overviewLatest()
+    if (job && job.status !== 'running') return
+    await new Promise(r => setTimeout(r, 1500))
+    try { scans.value = (await api('/api/scans')).scans } catch {}
+  }
+}
+
+function overviewLatest() {
+  const running = scans.value.find(s => s.status === 'running')
+  return running ? pollCache[running.run_id] : null
+}
+const pollCache = {}
+function currentProgress(run_id) {
+  return pollCache[run_id]?.progress?.phase || 'running'
+}
+function currentLines() { return pollCache[Object.keys(pollCache).pop()]?.lines || [] }
+
+async function pollRunning() {
+  const running = scans.value.find(s => s.status === 'running')
+  if (!running) return
+  const state = await api(`/api/scans/${running.run_id}`)
+  pollCache[running.run_id] = state
+}
+
+onMounted(async () => {
+  await load()
+  timer = setInterval(async () => {
+    await pollRunning()
+    if (scans.value.some(s => s.status === 'running')) {
+      await load()   // cheap enough at weekly cadence; refresh live row
+    }
+  }, 5000)
+})
+onUnmounted(() => { clearInterval(timer); charts.forEach(c => c.dispose()) })
+</script>

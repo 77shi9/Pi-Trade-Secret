@@ -4,3 +4,4 @@ data/
 output/
 *.sqlite3
 
+web/node_modules/

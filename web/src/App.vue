@@ -1,0 +1,26 @@
+<template>
+  <el-container>
+    <el-header class="header">
+      <h1>s3scope 权限治理平台</h1>
+      <span class="sub">Trade Secret · Permission Scope Governance · Base 3.0</span>
+    </el-header>
+    <el-main>
+      <el-tabs v-model="tab">
+        <el-tab-pane label="仪表盘" name="dashboard"><Dashboard /></el-tab-pane>
+        <el-tab-pane label="成员权限查询" name="member"><MemberView /></el-tab-pane>
+        <el-tab-pane label="变化对比" name="diff"><DiffView /></el-tab-pane>
+        <el-tab-pane label="治理操作台" name="console"><ConsoleView /></el-tab-pane>
+      </el-tabs>
+    </el-main>
+  </el-container>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import Dashboard from './components/Dashboard.vue'
+import MemberView from './components/MemberView.vue'
+import DiffView from './components/DiffView.vue'
+import ConsoleView from './components/ConsoleView.vue'
+
+const tab = ref('dashboard')
+</script>
