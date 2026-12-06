@@ -78,14 +78,19 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { api, roleTagType } from '../api'
 
+const props = defineProps({ initialEmail: { type: String, default: '' } })
 const email = ref('')
 const report = ref(null)
 const plan = ref(null)
 const loading = ref(false)
 const planning = ref(false)
+
+watch(() => props.initialEmail, (v) => {
+  if (v) { email.value = v; search() }
+})
 
 async function search() {
   if (!email.value) return

@@ -92,5 +92,37 @@ class OffboardingQueryTest(unittest.TestCase):
         self.assertEqual(summary[0]["scope_count"], 1)
 
 
+class ListSiteMembersTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.db_path = str(Path(cls.tmp.name) / "governance.sqlite3")
+        run_scan("https://danfoss.sharepoint.com/sites/TS", cls.db_path,
+                 client=FakeClient())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_directory_structure(self):
+        from store.schema import connect
+        from query.offboarding import list_site_members
+        conn = connect(self.db_path)
+        try:
+            data = list_site_members(conn)
+        finally:
+            conn.close()
+        by_email = {m["email"]: m for m in data["members"]}
+        self.assertEqual(data["total"], len(by_email))
+        yong = by_email["yong.hu@danfoss.com"]
+        self.assertEqual(yong["group_count"], 1)
+        self.assertEqual(yong["direct_grant_count"], 0)
+        writer = by_email["writer@danfoss.com"]
+        self.assertEqual(writer["direct_grant_count"], 1)
+        self.assertEqual(writer["group_count"], 0)
+        a = by_email["a@x.com"]
+        self.assertEqual(a["link_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

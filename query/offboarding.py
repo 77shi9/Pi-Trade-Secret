@@ -136,6 +136,96 @@ def query_grants(conn: sqlite3.Connection, email: str) -> dict:
     }
 
 
+def list_site_members(conn: sqlite3.Connection) -> dict:
+    """Directory of every human member seen on the site, with their
+    relationship summary: groups, direct grants, sharing links.
+
+    Pure interface over the latest scan — used by /api/members and the
+    frontend member directory. Group rows for system groups are flagged,
+    never merged away (they explain access but are not editable).
+    """
+    latest = _latest_run_id(conn)
+    if not latest:
+        raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+
+    members: dict[str, dict] = {}
+
+    def entry(key: str, email: str | None, name: str | None,
+              mtype: str) -> dict:
+        return members.setdefault(key, {
+            "key": key, "email": email, "name": name, "type": mtype,
+            "groups": [], "system_groups": 0,
+            "direct_grants": [], "links": [], "links_owned": 0,
+        })
+
+    # group memberships
+    for row in conn.execute(
+        "SELECT m.member_key, m.member_email, m.member_name, m.member_type, "
+        "m.group_id, g.group_name, g.last_seen_run_id AS gls "
+        "FROM site_group_members m "
+        "JOIN site_groups g ON g.site_id = m.site_id AND g.group_id = m.group_id "
+        "WHERE m.last_seen_run_id = ? AND g.last_seen_run_id = ?",
+        (latest, latest),
+    ).fetchall():
+        e = entry(row["member_key"], row["member_email"],
+                  row["member_name"], row["member_type"] or "user")
+        gname = row["group_name"] or ""
+        e["groups"].append({"group_id": row["group_id"], "group_name": gname})
+        if gname.startswith(("Limited Access", "SharingLinks.")):
+            e["system_groups"] += 1
+
+    # direct grants (user principals only)
+    for row in conn.execute(
+        "SELECT ra.principal_key, p.email, p.display_name, "
+        "ps.root_path, ps.scope_type, ra.roles "
+        "FROM role_assignments ra "
+        "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
+        "LEFT JOIN principals p ON p.principal_key = ra.principal_key "
+        "WHERE ra.last_seen_run_id = ? AND ra.principal_key LIKE 'user:%'",
+        (latest,),
+    ).fetchall():
+        e = entry(row["principal_key"], row["email"],
+                  row["display_name"], "user")
+        e["direct_grants"].append({"path": row["root_path"],
+                                   "roles": row["roles"],
+                                   "scope_type": row["scope_type"]})
+
+    # sharing links: recipients + owners
+    for row in conn.execute(
+        "SELECT sl.link_id, sl.link_type, sl.link_scope, sl.recipients_json, "
+        "sl.owner_email, ps.root_path "
+        "FROM sharing_links sl "
+        "JOIN permission_scopes ps ON ps.scope_id = sl.scope_id "
+        "WHERE sl.last_seen_run_id = ?",
+        (latest,),
+    ).fetchall():
+        for recipient in json.loads(row["recipients_json"] or "[]"):
+            user = recipient.get("user") if isinstance(recipient, dict) else None
+            if not isinstance(user, dict):
+                continue
+            email = (user.get("email") or "").strip().lower()
+            if not email:
+                continue
+            e = entry(f"user:{email}", email,
+                      user.get("displayName"), "user")
+            e["links"].append({"path": row["root_path"],
+                               "link_type": row["link_type"],
+                               "link_scope": row["link_scope"]})
+        if row["owner_email"]:
+            e = entry(f"user:{row['owner_email'].strip().lower()}",
+                      row["owner_email"].strip().lower(), None, "user")
+            e["links_owned"] += 1
+
+    # summary counts + sort
+    result = sorted(members.values(),
+                    key=lambda m: (m["email"] or m["key"]))
+    for m in result:
+        m["group_count"] = len(m["groups"])
+        m["direct_grant_count"] = len(m["direct_grants"])
+        m["link_count"] = len(m["links"])
+    return {"members": result, "total": len(result)}
+
+
 def remediation_hints(report: dict) -> list[dict]:
     """Preview of the M3 plan: what a cleanup would do for this user."""
     actions: list[dict] = []

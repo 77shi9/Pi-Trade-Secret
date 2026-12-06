@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from core.auth import TokenSession
 from core.http import RequestError, ScHttpClient
-from query.offboarding import query_grants
+from query.offboarding import list_site_members, query_grants
 from query.snapshot import create_snapshot, diff_snapshots, list_snapshots
 from remediate.apply import execute_plan
 from remediate.plan import build_plan
@@ -99,6 +99,17 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             return size
         except OSError:
             return 0
+
+    @app.get("/api/members")
+    def members() -> dict:
+        conn = open_db()
+        try:
+            try:
+                return list_site_members(conn)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
 
     @app.get("/api/groups")
     def groups() -> dict:

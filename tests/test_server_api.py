@@ -68,6 +68,27 @@ class ServerApiTest(unittest.TestCase):
         r = self.client.get("/api/snapshots/diff")
         self.assertEqual(r.status_code, 400)
 
+    def test_members_directory(self):
+        r = self.client.get("/api/members")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        by_email = {m["email"]: m for m in data["members"]}
+        # group member
+        yong = by_email["yong.hu@danfoss.com"]
+        self.assertEqual(yong["group_count"], 1)
+        self.assertEqual(yong["groups"][0]["group_name"], "TS Owners")
+        # direct grant holder
+        writer = by_email["writer@danfoss.com"]
+        self.assertEqual(writer["direct_grant_count"], 1)
+        self.assertEqual(writer["direct_grants"][0]["path"], "/sites/TS/Docs/sub")
+        # link recipient
+        a = by_email["a@x.com"]
+        self.assertEqual(a["link_count"], 1)
+        # link owner
+        self.assertIn("owner@x.com", by_email)
+        self.assertEqual(by_email["owner@x.com"]["links_owned"], 1)
+        self.assertEqual(data["total"], len(data["members"]))
+
     def test_groups(self):
         r = self.client.get("/api/groups")
         self.assertEqual(r.status_code, 200)

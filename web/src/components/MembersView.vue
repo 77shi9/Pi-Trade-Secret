@@ -1,0 +1,91 @@
+<template>
+  <div class="page">
+    <el-card>
+      <div style="display:flex;gap:10px;align-items:center">
+        <el-input v-model="keyword" placeholder="搜索邮箱 / 姓名" style="max-width:360px" clearable />
+        <el-tag type="info">共 {{ filtered.length }} 名成员</el-tag>
+        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+        <el-checkbox v-model="onlyException">只看有例外权限的成员</el-checkbox>
+      </div>
+    </el-card>
+
+    <el-table :data="filtered" size="small" stripe border style="margin-top:12px">
+      <el-table-column type="expand">
+        <template #default="{row}">
+          <div style="padding:8px 24px">
+            <div v-if="row.groups.length" class="section-title" style="margin-top:0">组成员关系</div>
+            <el-tag v-for="g in row.groups" :key="g.group_id" size="small"
+                    :type="isSystem(g.group_name) ? 'info' : 'warning'"
+                    style="margin:0 6px 6px 0">{{ g.group_name }}</el-tag>
+            <div v-if="row.direct_grants.length" class="section-title">直接授权</div>
+            <div v-for="(g, i) in row.direct_grants" :key="'d'+i" class="mono"
+                 style="margin-bottom:4px">{{ g.path }} — {{ g.roles }}</div>
+            <div v-if="row.links.length" class="section-title">共享链接</div>
+            <div v-for="(l, i) in row.links" :key="'l'+i" class="mono"
+                 style="margin-bottom:4px">{{ l.path }} — {{ l.link_type }}/{{ l.link_scope }}</div>
+            <span v-if="row.links_owned" class="mono">创建过 {{ row.links_owned }} 条链接</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="邮箱" min-width="220">
+        <template #default="{row}">{{ row.email || row.key }}</template>
+      </el-table-column>
+      <el-table-column prop="name" label="姓名" min-width="120" />
+      <el-table-column label="组" width="70">
+        <template #default="{row}">{{ row.group_count - row.system_groups }}</template>
+      </el-table-column>
+      <el-table-column label="直接授权" width="90">
+        <template #default="{row}">
+          <el-tag v-if="row.direct_grant_count" size="small" type="danger">{{ row.direct_grant_count }}</el-tag>
+          <span v-else>0</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="链接" width="70">
+        <template #default="{row}">
+          <el-tag v-if="row.link_count" size="small" type="warning">{{ row.link_count }}</el-tag>
+          <span v-else>0</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="110">
+        <template #default="{row}">
+          <el-button size="small" link type="primary"
+                     @click="$emit('open-member', row.email)">查询详情 →</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../api'
+
+defineEmits(['open-member'])
+
+const members = ref([])
+const keyword = ref('')
+const onlyException = ref(false)
+const loading = ref(false)
+const isSystem = (name) => name.startsWith('Limited Access') || name.startsWith('SharingLinks.')
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  let list = members.value
+  if (onlyException.value) {
+    list = list.filter(m => m.direct_grant_count > 0 || m.link_count > 0)
+  }
+  if (!k) return list
+  return list.filter(m =>
+    (m.email || '').toLowerCase().includes(k) ||
+    (m.name || '').toLowerCase().includes(k))
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await api('/api/members')
+    members.value = data.members
+  } finally { loading.value = false }
+}
+onMounted(load)
+</script>
