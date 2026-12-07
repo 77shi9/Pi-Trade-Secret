@@ -4,8 +4,8 @@
       <div class="brand">
         <div class="logo">S3</div>
         <div>
-          <div class="title">s3scope</div>
-          <div class="sub">权限治理平台</div>
+          <div class="title">Danfoss 权限治理平台</div>
+          <div class="sub">Permission Scope Governance · Base 3.0</div>
         </div>
       </div>
       <el-menu :default-active="tab" class="menu" @select="onSelect"
