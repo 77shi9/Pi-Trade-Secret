@@ -41,7 +41,14 @@
         <el-table-column label="耗时" width="90">
           <template #default="{row}">{{ row.duration_seconds ? row.duration_seconds + 's' : '—' }}</template>
         </el-table-column>
-        <el-table-column prop="started_at" label="开始时间" min-width="170" />
+        <el-table-column label="开始时间" min-width="160"><template #default="{row}">{{ fmt(row.started_at, true) }}</template></el-table-column>
+        <el-table-column label="快照" width="100" fixed="right">
+          <template #default="{row}">
+            <el-button v-if="row.status === 'success'" size="small" link type="primary"
+                       :loading="snapping === row.run_id" @click="snapFrom(row)">建快照</el-button>
+            <span v-else class="dim">—</span>
+          </template>
+        </el-table-column>
       </el-table>
       <el-pagination style="margin-top:10px;justify-content:flex-end" layout="total, prev, pager, next"
                      :total="runs.length" v-model:current-page="page" :page-size="30" />
@@ -52,9 +59,20 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../api'
+import { api, fmt } from '../api'
 
 const runs = ref([])
+const snapping = ref(null)
+
+async function snapFrom(row) {
+  snapping.value = row.run_id
+  try {
+    await api('/api/snapshots/from-run', { method: 'POST',
+      body: JSON.stringify({ run_id: row.run_id }) })
+    ElMessage.success('已为该次扫描创建快照')
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { snapping.value = null }
+}
 const page = ref(1)
 const paged = computed(() => {
   const start = (page.value - 1) * 30
@@ -67,3 +85,7 @@ async function load() {
 }
 onMounted(load)
 </script>
+
+<style scoped>
+.dim { color: #9ca3af; }
+</style>

@@ -11,7 +11,7 @@
       <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ dbSize }}</div><div class="label">数据库大小</div></div></el-card></el-col>
       <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ overview.groups_count }}</div><div class="label">站点组</div></div></el-card></el-col>
       <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:18px">{{ n(overview.tables.site_group_members) }}</div><div class="label">组成员记录</div></div></el-card></el-col>
-      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:16px">{{ overview.last_scan_time?.replace('T',' ').slice(0,16) || '—' }}</div><div class="label">上次扫描时间</div></div></el-card></el-col>
+      <el-col :span="6"><el-card><div class="stat-card"><div class="num" style="font-size:16px">{{ fmt(overview.last_scan_time) }}</div><div class="label">上次扫描时间</div></div></el-card></el-col>
     </el-row>
 
     <el-alert v-if="overview?.scan_running" type="warning" :closable="false"
@@ -51,8 +51,8 @@
             <el-tag :type="row.status === 'success' ? 'success' : row.status === 'running' ? 'primary' : 'danger'" size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="started_at" label="开始" min-width="170" />
-        <el-table-column prop="finished_at" label="结束" min-width="170" />
+        <el-table-column label="开始" min-width="150"><template #default="{row}">{{ fmt(row.started_at) }}</template></el-table-column>
+        <el-table-column label="结束" min-width="150"><template #default="{row}">{{ fmt(row.finished_at) }}</template></el-table-column>
         <el-table-column label="进度" min-width="280">
           <template #default="{row}">
             <span v-if="row.status === 'running'">{{ currentProgress(row.run_id) }}</span>
@@ -73,7 +73,7 @@
 import { onMounted, ref, computed, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
-import { api } from '../api'
+import { api, fmt } from '../api'
 
 const overview = ref(null)
 const scans = ref([])
@@ -113,10 +113,12 @@ function renderCharts() {
     let chart = charts[1] || echarts.init(stageChart.value)
     charts[1] = chart
     chart.setOption({
-      tooltip: { trigger: 'axis' },
+      tooltip: { trigger: 'axis', valueFormatter: (v) => v + ' s' },
       xAxis: { type: 'category', data: Object.keys(st) },
-      yAxis: { type: 'value' },
-      series: [{ type: 'bar', data: Object.values(st).map(v => Math.round(v*10)/10) }]
+      // log axis: enumeration (~800s) vs permissions (~1s) share one chart
+      yAxis: { type: 'log', min: 0.1, axisLabel: { formatter: (v) => v + 's' } },
+      series: [{ type: 'bar', data: Object.values(st).map(v => Math.max(v, 0.1)),
+                 label: { show: true, position: 'top', formatter: (p) => st[Object.keys(st)[p.dataIndex]] + 's' } }]
     })
   }
 }

@@ -15,7 +15,8 @@ from pydantic import BaseModel
 from core.auth import TokenSession
 from core.http import RequestError, ScHttpClient
 from query.offboarding import list_site_members, query_grants
-from query.snapshot import create_snapshot, diff_snapshots, list_snapshots
+from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
+                             diff_snapshots, list_snapshots, rename_snapshot)
 from remediate.apply import execute_plan
 from remediate.plan import build_plan
 from remediate.verify import verify_user
@@ -38,6 +39,23 @@ class VerifyBody(BaseModel):
 
 class ScanBody(BaseModel):
     site_url: str | None = None
+
+
+class SnapshotCreateBody(BaseModel):
+    trigger: str = "api"
+    name: str | None = None
+    notes: str | None = None
+
+
+class SnapshotMeta(BaseModel):
+    name: str | None = None
+    notes: str | None = None
+
+
+class FromRunBody(BaseModel):
+    run_id: str | None = None
+    name: str | None = None
+    notes: str | None = None
 
 
 # registry is per-app instance (no cross-app shared state)
@@ -266,12 +284,13 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             conn.close()
 
     @app.post("/api/snapshots")
-    def snapshots_create(body: dict | None = None) -> dict:
-        trigger = (body or {}).get("trigger", "api")
+    def snapshots_create(body: SnapshotCreateBody | None = None) -> dict:
+        body = body or SnapshotCreateBody()
         conn = open_db()
         try:
             try:
-                return create_snapshot(conn, trigger=str(trigger))
+                return create_snapshot(conn, trigger=body.trigger,
+                                       name=body.name, notes=body.notes)
             except ValueError as error:
                 raise HTTPException(400, str(error))
         finally:
@@ -289,6 +308,54 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 raise HTTPException(400, str(error))
         finally:
             conn.close()
+
+    @app.put("/api/snapshots/{snapshot_id}")
+    def snapshots_rename(snapshot_id: int, body: SnapshotMeta) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return rename_snapshot(conn, snapshot_id, body.name, body.notes)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.delete("/api/snapshots/{snapshot_id}")
+    def snapshots_delete(snapshot_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return delete_snapshot(conn, snapshot_id)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/snapshots/{snapshot_id}")
+    def snapshots_detail(snapshot_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return describe_snapshot(conn, snapshot_id)
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.post("/api/snapshots/from-run")
+    def snapshots_from_run(body: FromRunBody) -> dict:
+        """Snapshot the CURRENT state; records the given run as provenance."""
+        conn = open_db()
+        try:
+            trigger = f"manual: run {body.run_id}" if body.run_id else "manual"
+            try:
+                return create_snapshot(conn, trigger=trigger,
+                                       name=body.name, notes=body.notes)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
 
     # --------------------------------------------------------------- plans --
     @app.post("/api/plans")
@@ -380,6 +447,21 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                                  session=session, client=client,
                                  progress=reporter)
                 job.finish(stats.get("status", "success"), stats)
+                # auto snapshot on success: every completed scan becomes a
+                # diffable point in the timeline (named by local time)
+                if job.status == "success":
+                    job.set_phase("snapshotting")
+                    conn = open_db()
+                    try:
+                        from datetime import datetime
+                        snap = create_snapshot(
+                            conn, trigger="auto: scan",
+                            name=datetime.now().strftime("%Y-%m-%d %H:%M"))
+                        job.update_progress(snapshot_id=snap["snapshot_id"])
+                    except Exception as snap_error:
+                        job.update_progress(snapshot_error=str(snap_error))
+                    finally:
+                        conn.close()
             except Exception as error:
                 job.set_error(str(error))
 

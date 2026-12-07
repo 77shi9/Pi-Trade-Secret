@@ -20,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -161,7 +161,9 @@ TABLES: dict[str, str] = {
             source_run_id TEXT NOT NULL,
             site_id TEXT NOT NULL,
             row_count INTEGER NOT NULL,
-            metadata_json TEXT NOT NULL DEFAULT '{}'
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            name TEXT,
+            notes TEXT
         )
     """,
     "scope_snapshot_rows": """
@@ -240,6 +242,10 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
         "ALTER TABLE role_assignments ADD COLUMN permission_id TEXT",
         "ALTER TABLE permission_scopes ADD COLUMN graph_drive_id TEXT",
         "ALTER TABLE permission_scopes ADD COLUMN graph_item_id TEXT",
+    ),
+    4: (
+        "ALTER TABLE scope_snapshots ADD COLUMN name TEXT",
+        "ALTER TABLE scope_snapshots ADD COLUMN notes TEXT",
     ),
     3: (
         """CREATE TABLE IF NOT EXISTS object_removals (

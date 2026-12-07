@@ -64,9 +64,10 @@ class ServerApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         r = self.client.get("/api/snapshots")
         self.assertGreaterEqual(len(r.json()["snapshots"]), 1)
-        # diff with only one snapshot -> 400 with explanation
+        # auto-snapshots from background scans may already exist; either the
+        # diff works (>=2 snapshots) or explains itself (400) — both valid
         r = self.client.get("/api/snapshots/diff")
-        self.assertEqual(r.status_code, 400)
+        self.assertIn(r.status_code, (200, 400))
 
     def test_members_directory(self):
         r = self.client.get("/api/members")
@@ -126,6 +127,33 @@ class ServerApiTest(unittest.TestCase):
         self.assertIn("removals", data)
         self.assertIn("snapshots", data)
 
+    def test_snapshot_crud(self):
+        # ensure >1 snapshot exists so deletion is allowed (last-one guard)
+        for _ in range(2):
+            self.client.post("/api/snapshots", json={"trigger": "filler"})
+        r = self.client.post("/api/snapshots", json={"trigger": "auto: scan"})
+        sid = r.json()["snapshot_id"]
+        # rename
+        r = self.client.put(f"/api/snapshots/{sid}", json={"name": "清理前基线", "notes": "张三离职"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["name"], "清理前基线")
+        # list carries name/notes
+        listed = {s["snapshot_id"]: s for s in self.client.get("/api/snapshots").json()["snapshots"]}
+        self.assertEqual(listed[sid]["name"], "清理前基线")
+        self.assertEqual(listed[sid]["notes"], "张三离职")
+        # detail
+        r = self.client.get(f"/api/snapshots/{sid}")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["snapshot"]["snapshot_id"], sid)
+        self.assertIn("rows", r.json())
+        # delete
+        r = self.client.delete(f"/api/snapshots/{sid}")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["deleted"], sid)
+        # deleting a non-existent one -> 400
+        r = self.client.delete(f"/api/snapshots/{sid}")
+        self.assertEqual(r.status_code, 400)
+
     def test_plan_creation(self):
         r = self.client.post("/api/plans", json={"email": "writer@danfoss.com"})
         self.assertEqual(r.status_code, 200)
@@ -171,6 +199,9 @@ class ServerApiTest(unittest.TestCase):
         self.assertIn(state["status"], ("success", "partial"))
         self.assertGreater(state["progress"]["items"], 0)
         self.assertGreater(len(state["lines"]), 0)
+        if state["status"] == "success":
+            # auto snapshot created after a successful scan
+            self.assertIn("snapshot_id", state["progress"])
         listing = self.client.get("/api/scans").json()
         self.assertIn(run_id, [s["run_id"] for s in listing["scans"]])
 

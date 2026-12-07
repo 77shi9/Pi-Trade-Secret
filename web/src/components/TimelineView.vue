@@ -13,7 +13,7 @@
       </template>
       <el-empty v-if="!removals.length" description="暂无消失记录" :image-size="40" />
       <el-table v-else :data="removals" size="small" stripe border max-height="420">
-        <el-table-column prop="removed_at" label="发现时间" width="180" />
+        <el-table-column label="发现时间" width="170"><template #default="{row}">{{ fmt(row.removed_at) }}</template></el-table-column>
         <el-table-column label="类型" width="90">
           <template #default="{row}">
             <el-tag size="small">{{ row.object_type === 'folder' ? '文件夹' : row.object_type === 'file' ? '文件' : row.object_type }}</el-tag>
@@ -29,7 +29,7 @@
 import { onMounted, ref, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
-import { api } from '../api'
+import { api, fmt } from '../api'
 
 const chart = ref(null)
 const removals = ref([])
@@ -38,16 +38,19 @@ let instance = null
 function render(runs) {
   if (!chart.value || !runs.length) return
   instance = instance || echarts.init(chart.value)
-  const x = runs.map(r => r.started_at.replace('T', ' ').slice(0, 16))
+  const clean = runs.filter(r => r.objects != null)
+  if (!clean.length) return
+  const x = clean.map(r => fmt(r.started_at))
   instance.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['对象总数', '独立作用域'] },
-    grid: { left: 70, right: 40, top: 40, bottom: 40 },
-    xAxis: { type: 'category', data: x },
+    grid: { left: 70, right: 60, top: 40, bottom: 60 },
+    xAxis: { type: 'category', data: x, axisLabel: { rotate: 45, fontSize: 11 } },
     yAxis: [{ type: 'value', name: '对象数' }, { type: 'value', name: '作用域' }],
+    dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18 }],
     series: [
-      { name: '对象总数', type: 'line', smooth: true, data: runs.map(r => r.objects) },
-      { name: '独立作用域', type: 'line', yAxisIndex: 1, data: runs.map(r => r.unique_scopes) },
+      { name: '对象总数', type: 'line', smooth: true, showSymbol: true, data: clean.map(r => r.objects) },
+      { name: '独立作用域', type: 'line', yAxisIndex: 1, data: clean.map(r => r.unique_scopes) },
     ]
   })
 }

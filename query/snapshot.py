@@ -52,7 +52,8 @@ ORDER BY ps.root_path, sl.link_id
 """
 
 
-def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual") -> dict:
+def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
+                    name: str | None = None, notes: str | None = None) -> dict:
     """Copy the current grant state (as of the latest scan) into a snapshot."""
     latest = get_latest_full_run(conn)
     if not latest:
@@ -99,9 +100,10 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual") -> dict:
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     cursor = conn.execute(
         "INSERT INTO scope_snapshots(created_at, source_run_id, site_id, "
-        "row_count, metadata_json) VALUES (?, ?, ?, ?, ?)",
+        "row_count, metadata_json, name, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (created_at, latest, site_row["site_id"] if site_row else None,
-         len(rows), json.dumps({"trigger": trigger}, ensure_ascii=False)),
+         len(rows), json.dumps({"trigger": trigger}, ensure_ascii=False),
+         name, notes),
     )
     snapshot_id = cursor.lastrowid
     conn.executemany(
@@ -117,6 +119,8 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual") -> dict:
         "source_run_id": latest,
         "row_count": len(rows),
         "trigger": trigger,
+        "name": name,
+        "notes": notes,
     }
 
 
@@ -124,10 +128,54 @@ def list_snapshots(conn: sqlite3.Connection) -> list[dict]:
     return [
         dict(row) | {"trigger": json.loads(row["metadata_json"] or "{}").get("trigger", "?")}
         for row in conn.execute(
-            "SELECT snapshot_id, created_at, source_run_id, row_count, metadata_json "
-            "FROM scope_snapshots ORDER BY snapshot_id"
+            "SELECT snapshot_id, created_at, source_run_id, row_count, metadata_json, "
+            "name, notes FROM scope_snapshots ORDER BY snapshot_id"
         ).fetchall()
     ]
+
+
+def rename_snapshot(conn: sqlite3.Connection, snapshot_id: int,
+                    name: str | None = None, notes: str | None = None) -> dict:
+    """Update a snapshot's display name / notes (metadata only, rows untouched)."""
+    row = conn.execute(
+        "SELECT snapshot_id, name, notes FROM scope_snapshots WHERE snapshot_id = ?",
+        (snapshot_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"快照 #{snapshot_id} 不存在")
+    new_name = name if name is not None else row["name"]
+    new_notes = notes if notes is not None else row["notes"]
+    conn.execute(
+        "UPDATE scope_snapshots SET name = ?, notes = ? WHERE snapshot_id = ?",
+        (new_name, new_notes, snapshot_id),
+    )
+    conn.commit()
+    return {"snapshot_id": snapshot_id, "name": new_name, "notes": new_notes}
+
+
+def delete_snapshot(conn: sqlite3.Connection, snapshot_id: int) -> dict:
+    """Delete one snapshot (rows + metadata). Never deletes the last one."""
+    count = conn.execute("SELECT COUNT(*) FROM scope_snapshots").fetchone()[0]
+    if count <= 1:
+        raise ValueError("至少保留一个快照")
+    row = conn.execute(
+        "SELECT snapshot_id FROM scope_snapshots WHERE snapshot_id = ?",
+        (snapshot_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"快照 #{snapshot_id} 不存在")
+    conn.execute("DELETE FROM scope_snapshot_rows WHERE snapshot_id = ?", (snapshot_id,))
+    conn.execute("DELETE FROM scope_snapshots WHERE snapshot_id = ?", (snapshot_id,))
+    conn.commit()
+    return {"deleted": snapshot_id, "remaining": count - 1}
+
+
+def describe_snapshot(conn: sqlite3.Connection, snapshot_id: int) -> dict:
+    """Full detail of one snapshot: metadata + all rows."""
+    meta = next((s for s in list_snapshots(conn) if s["snapshot_id"] == snapshot_id), None)
+    if meta is None:
+        raise ValueError(f"快照 #{snapshot_id} 不存在")
+    return {"snapshot": meta, "rows": _snapshot_rows(conn, snapshot_id)}
 
 
 def _snapshot_rows(conn: sqlite3.Connection, snapshot_id: int) -> list[dict]:

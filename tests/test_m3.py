@@ -272,6 +272,11 @@ class SchemaV2MigrationTest(unittest.TestCase):
                 "status TEXT NOT NULL DEFAULT 'active', "
                 "first_seen_run_id TEXT NOT NULL, last_seen_run_id TEXT NOT NULL)"
             )
+            conn.execute(
+                "CREATE TABLE scope_snapshots (snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "created_at TEXT NOT NULL, source_run_id TEXT NOT NULL, site_id TEXT NOT NULL, "
+                "row_count INTEGER NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}')"
+            )
             conn.execute("PRAGMA user_version = 1")
             result = init_schema(conn)
             self.assertEqual(result["schema_version"], SCHEMA_VERSION)

@@ -4,12 +4,12 @@
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span>快照 A</span>
         <el-select v-model="a" placeholder="较早" style="width:200px">
-          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.created_at}`" :value="s.snapshot_id" />
+          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`" :value="s.snapshot_id" />
         </el-select>
         <span>→</span>
         <span>快照 B</span>
         <el-select v-model="b" placeholder="较近" style="width:200px">
-          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.created_at}`" :value="s.snapshot_id" />
+          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`" :value="s.snapshot_id" />
         </el-select>
         <el-input v-model="email" placeholder="按邮箱筛选（可选）" style="width:240px" clearable />
         <el-button type="primary" :loading="loading" @click="run">对比</el-button>
@@ -54,8 +54,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../api'
+import { api, fmt } from '../api'
 
+const props = defineProps({ presetB: { type: Number, default: null } })
 const snapshots = ref([])
 const a = ref(null)
 const b = ref(null)
@@ -66,7 +67,12 @@ const loading = ref(false)
 onMounted(async () => {
   try { snapshots.value = (await api('/api/snapshots')).snapshots }
   catch (e) { ElMessage.error(String(e)); return }
-  if (snapshots.value.length >= 2) {
+  if (props.presetB) {
+    const idx = snapshots.value.findIndex(s => s.snapshot_id === props.presetB)
+    b.value = props.presetB
+    a.value = idx > 0 ? snapshots.value[idx - 1].snapshot_id : snapshots.value[0]?.snapshot_id
+    if (a.value && a.value !== b.value) await run()
+  } else if (snapshots.value.length >= 2) {
     a.value = snapshots.value[snapshots.value.length - 2].snapshot_id
     b.value = snapshots.value[snapshots.value.length - 1].snapshot_id
     await run()

@@ -90,8 +90,17 @@ class SchemaV3MigrationTest(unittest.TestCase):
         try:
             # build a v2 database manually (tables without object_removals)
             from store.schema import TABLES, INDEXES
+            v2_snapshots_ddl = (
+                "CREATE TABLE scope_snapshots (snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "created_at TEXT NOT NULL, source_run_id TEXT NOT NULL, site_id TEXT NOT NULL, "
+                "row_count INTEGER NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}')"
+            )
             for name, ddl in TABLES.items():
-                if name != "object_removals":
+                if name == "object_removals":
+                    continue
+                if name == "scope_snapshots":
+                    conn.execute(v2_snapshots_ddl)
+                else:
                     conn.execute(ddl)
             for ddl in INDEXES:
                 if "idx_removals_time" not in ddl:
@@ -106,6 +115,29 @@ class SchemaV3MigrationTest(unittest.TestCase):
             indexes = {r[0] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='index'")}
             self.assertIn("idx_removals_time", indexes)
+        finally:
+            conn.close()
+
+
+class SchemaV4MigrationTest(unittest.TestCase):
+    def test_migration_v3_to_v4_adds_snapshot_name_notes(self):
+        conn = connect(":memory:")
+        try:
+            conn.execute(
+                "CREATE TABLE scope_snapshots (snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "created_at TEXT NOT NULL, source_run_id TEXT NOT NULL, site_id TEXT NOT NULL, "
+                "row_count INTEGER NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}')"
+            )
+            conn.execute("PRAGMA user_version = 3")
+            for statement in ("ALTER TABLE scope_snapshots ADD COLUMN name TEXT",):
+                pass
+            # run real migration path for v4 only
+            from store.schema import MIGRATIONS
+            for statement in MIGRATIONS[4]:
+                conn.execute(statement)
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(scope_snapshots)")}
+            self.assertIn("name", cols)
+            self.assertIn("notes", cols)
         finally:
             conn.close()
 
