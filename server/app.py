@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from core.auth import TokenSession
 from core.http import RequestError, ScHttpClient
+from query.files import file_access, list_sites, search_files
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
                              diff_snapshots, list_snapshots, rename_snapshot)
@@ -119,18 +120,18 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             return 0
 
     @app.get("/api/members")
-    def members() -> dict:
+    def members(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             try:
-                return list_site_members(conn)
+                return list_site_members(conn, site_id=site or None)
             except ValueError as error:
                 raise HTTPException(400, str(error))
         finally:
             conn.close()
 
     @app.get("/api/groups")
-    def groups() -> dict:
+    def groups(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             latest = get_latest_full_run(conn)
@@ -142,12 +143,14 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 " WHERE m.site_id = g.site_id AND m.group_id = g.group_id "
                 "   AND m.last_seen_run_id = g.last_seen_run_id) AS member_count "
                 "FROM site_groups g WHERE g.last_seen_run_id = ? "
-                "ORDER BY g.group_id", (latest,)).fetchall()
+                + ("AND g.site_id = ? " if site else "") +
+                "ORDER BY g.group_id", (latest,) + ((site,) if site else ())).fetchall()
             members_by_group: dict[int, list] = {}
             for m in conn.execute(
                 "SELECT group_id, member_key, member_email, member_name, member_login, "
-                "member_type FROM site_group_members WHERE last_seen_run_id = ?",
-                (latest,)).fetchall():
+                "member_type FROM site_group_members WHERE last_seen_run_id = ? "
+                + ("AND site_id = ? " if site else ""),
+                (latest,) + ((site,) if site else ())).fetchall():
                 members_by_group.setdefault(m["group_id"], []).append({
                     "email": m["member_email"], "name": m["member_name"],
                     "login": m["member_login"], "type": m["member_type"],
@@ -264,11 +267,11 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
 
     # ------------------------------------------------------------- members --
     @app.get("/api/members/{email}/grants")
-    def member_grants(email: str) -> dict:
+    def member_grants(email: str, site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             try:
-                return query_grants(conn, email)
+                return query_grants(conn, email, site_id=site or None)
             except ValueError as error:
                 raise HTTPException(400, str(error))
         finally:
@@ -508,6 +511,50 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             ]
             return {"runs": runs, "removals": removals,
                     "snapshots": list_snapshots(conn)}
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------ sites/files --
+    @app.get("/api/sites")
+    def sites() -> dict:
+        conn = open_db()
+        try:
+            return {"sites": list_sites(conn)}
+        finally:
+            conn.close()
+
+    @app.get("/api/files/search")
+    def files_search(keyword: str, site: str | None = Query(default=None),
+                     limit: int = Query(default=50, le=200)) -> dict:
+        conn = open_db()
+        try:
+            return {"files": search_files(conn, keyword, site_id=site or None,
+                                          limit=limit)}
+        finally:
+            conn.close()
+
+    @app.get("/api/files/access")
+    def files_access(key: str) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return file_access(conn, key)
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/audit")
+    def audit(limit: int = Query(default=100, le=500)) -> dict:
+        conn = open_db()
+        try:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT acted_at, operation_id, target_email, action_type, "
+                "dry_run, result, object_path, principal_key, link_id, "
+                "http_method, url, response_status, error "
+                "FROM audit_log ORDER BY acted_at DESC, action_id DESC LIMIT ?",
+                (limit,)).fetchall()]
+            return {"entries": rows, "total": len(rows)}
         finally:
             conn.close()
 

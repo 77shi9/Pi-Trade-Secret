@@ -60,6 +60,8 @@ import SnapshotsView from './components/SnapshotsView.vue'
 import TimelineView from './components/TimelineView.vue'
 import HistoryView from './components/HistoryView.vue'
 import ConsoleView from './components/ConsoleView.vue'
+import FilesView from './components/FilesView.vue'
+import AuditView from './components/AuditView.vue'
 
 const items = [
   { key: 'dashboard', label: '仪表盘', icon: DataBoard },
