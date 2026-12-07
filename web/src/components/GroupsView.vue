@@ -36,7 +36,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 
@@ -48,13 +49,15 @@ const loading = ref(false)
 async function load() {
   loading.value = true
   try {
-    const data = await api('/api/groups')
+    const q = new URLSearchParams(siteParam())
+    const data = await api(`/api/groups${q.toString() ? '?' + q : ''}`)
     groups.value = data.groups
     totalMembers.value = data.total_members
   } catch (e) { ElMessage.error(String(e)) }
   finally { loading.value = false }
 }
 onMounted(load)
+watch(selectedSite, load)
 
 const filtered = computed(() => {
   const tokens = keyword.value.trim().toLowerCase().split(/\s+/).filter(Boolean)

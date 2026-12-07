@@ -12,8 +12,6 @@ import sqlite3
 from collections import defaultdict
 from typing import Any, Mapping
 
-from core.parse import server_relative_path
-
 _OBJECT_UPSERT = """
 INSERT INTO objects(object_key, site_id, list_id, item_id, object_type, path, name,
                     parent_path, unique_flag, scope_id, graph_drive_id,

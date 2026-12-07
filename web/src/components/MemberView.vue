@@ -79,6 +79,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api, roleTagType } from '../api'
 
@@ -93,12 +94,17 @@ watch(() => props.initialEmail, (v) => {
   if (v) { email.value = v; search() }
 }, { immediate: true })
 
+// re-run the current query when the global site selection changes
+watch(selectedSite, () => { if (email.value) search() })
+
 async function search() {
   if (!email.value) return
   loading.value = true
   plan.value = null
   try {
-    report.value = await api(`/api/members/${encodeURIComponent(email.value)}/grants`)
+    const q = new URLSearchParams(siteParam())
+    const qs = q.toString() ? `?${q}` : ''
+    report.value = await api(`/api/members/${encodeURIComponent(email.value)}/grants${qs}`)
   } catch (e) { ElMessage.error(String(e)) }
   finally { loading.value = false }
 }

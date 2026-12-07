@@ -138,6 +138,27 @@ class SiteFilterTest(unittest.TestCase):
         self.assertEqual(len(right["direct_grants"]), 1)
 
 
+class SiteFilterEndpointsTest(unittest.TestCase):
+    """v14.4 regression: every site-aware endpoint must honour ?site=."""
+
+    def test_groups_and_members_honour_site_param(self):
+        tmp = tempfile.mkdtemp()
+        db = str(Path(tmp) / "governance.sqlite3")
+        run_scan("https://danfoss.sharepoint.com/sites/TS", db, client=FakeClient())
+        app = create_app(db, "https://danfoss.sharepoint.com/sites/TS",
+                         scan_client=FakeClient(), apply_client=FakeApplyClient())
+        c = TestClient(app)
+        right = c.get("/api/groups?site=WEB1").json()
+        wrong = c.get("/api/groups?site=OTHER").json()
+        self.assertEqual(len(right["groups"]), 1)
+        self.assertEqual(right["groups"][0]["member_count"], 1)
+        self.assertEqual(wrong["groups"], [])
+        m_right = c.get("/api/members?site=WEB1").json()
+        m_wrong = c.get("/api/members?site=OTHER").json()
+        self.assertGreater(m_right["total"], 0)
+        self.assertEqual(m_wrong["total"], 0)
+
+
 class AuditEndpointTest(unittest.TestCase):
     def test_audit_after_apply(self):
         tmp = tempfile.mkdtemp()

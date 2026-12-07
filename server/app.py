@@ -141,10 +141,11 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 "SELECT g.group_id, g.group_name, g.description, "
                 "(SELECT COUNT(*) FROM site_group_members m "
                 " WHERE m.site_id = g.site_id AND m.group_id = g.group_id "
-                "   AND m.last_seen_run_id = g.last_seen_run_id) AS member_count "
+                "   AND m.last_seen_run_id = ?) AS member_count "
                 "FROM site_groups g WHERE g.last_seen_run_id = ? "
                 + ("AND g.site_id = ? " if site else "") +
-                "ORDER BY g.group_id", (latest,) + ((site,) if site else ())).fetchall()
+                "ORDER BY g.group_id",
+                (latest, latest) + ((site,) if site else ())).fetchall()
             members_by_group: dict[int, list] = {}
             for m in conn.execute(
                 "SELECT group_id, member_key, member_email, member_name, member_login, "

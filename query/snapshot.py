@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any
 
 from store.schema import get_latest_full_run
 

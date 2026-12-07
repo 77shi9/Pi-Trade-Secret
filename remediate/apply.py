@@ -27,7 +27,6 @@ from urllib.parse import quote
 
 from core.auth import TokenSession
 from core.http import RequestError, ScHttpClient
-from remediate.plan import build_plan
 
 LOGGER = logging.getLogger("s3scope.apply")
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"

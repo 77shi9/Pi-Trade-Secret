@@ -350,16 +350,16 @@ def cmd_apply(args: argparse.Namespace) -> int:
         from remediate.apply import execute_plan
 
         if not args.apply:
-            print(f"=" * 64)
+            print("=" * 64)
             print(f"预览（dry-run）  {plan['target_email']}  "
                   f"({plan['operation_id']}) — 不会执行任何写操作")
         else:
-            print(f"=" * 64)
+            print("=" * 64)
             print(f"正式执行        {plan['target_email']}  "
                   f"({plan['operation_id']})")
         summary = execute_plan(plan, conn, args.site_url,
                                apply_changes=args.apply)
-        print(f"=" * 64)
+        print("=" * 64)
         print(f"执行 {summary['executed']} 项: 成功 {summary['ok']} / "
               f"失败 {summary['failed']} / 跳过 {summary['skipped']}")
         for failure in summary["failed_details"]:

@@ -63,7 +63,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { selectedSite, siteParam } from '../siteState'
 import { api } from '../api'
 
 defineEmits(['open-member'])
@@ -97,9 +98,12 @@ const paged = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const data = await api('/api/members')
+    const q = new URLSearchParams(siteParam())
+    const data = await api(`/api/members${q.toString() ? '?' + q : ''}`)
     members.value = data.members
+    page.value = 1
   } finally { loading.value = false }
 }
 onMounted(load)
+watch(selectedSite, load)
 </script>

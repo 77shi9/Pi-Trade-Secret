@@ -26,7 +26,6 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from core.auth import TokenSession
 from core.http import ScHttpClient

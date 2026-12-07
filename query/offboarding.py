@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
 
 
 def _is_system_group(group_name: str) -> bool:
@@ -37,7 +36,6 @@ def query_grants(conn: sqlite3.Connection, email: str,
     email = str(email or "").strip().lower()
     principal_key = f"user:{email}"
     latest_run = _latest_run_id(conn)
-    site_sql = " AND ps.site_id = ? " if site_id else ""
     site_params: list = [site_id] if site_id else []
 
     direct = [
