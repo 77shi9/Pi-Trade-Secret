@@ -56,3 +56,9 @@ python -m server              # 强制刷新浏览器 Ctrl+F5（布局全变）
 `git add CHAT` → `git commit -m "round 29 回复"` → `git push`）
 
 没什么问题了，下次还是以这种形式交流
+
+
+根据商业秘密保护规则对现有文档进行分类；
+自动将文档标记为 Secret Level 1、2 或 3；
+批量添加可见或不可见水印；
+根据规则批量设置文档访问权限；
