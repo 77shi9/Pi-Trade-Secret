@@ -122,3 +122,42 @@ git push
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 28 回复"` → `git push`）
 
+1.(base) PS C:\Windows\System32> python -c "import urllib.request,json; d=json.loads(urllib.request.urlopen('http://127.0.0.1:8000/api/timeline').read()); print('runs:', len(d['runs'])); print(json.dumps(d['runs'][:3], ensure_ascii=False, indent=2)); print('removals:', len(d['removals']))"
+runs: 17
+[
+  {
+    "run_id": "20261127T014900_c6e0fb",
+    "started_at": "2026-11-27T01:49:00+00:00",
+    "status": "partial",
+    "objects": 119,
+    "unique_scopes": 9,
+    "inheritance_rate": 92.4
+  },
+  {
+    "run_id": "20261127T021933_f657fb",
+    "started_at": "2026-11-27T02:19:33+00:00",
+    "status": "success",
+    "objects": 119,
+    "unique_scopes": 9,
+    "inheritance_rate": 92.4
+  },
+  {
+    "run_id": "20261127T045026_0e8630",
+    "started_at": "2026-11-27T04:50:26+00:00",
+    "status": "success",
+    "objects": 119,
+    "unique_scopes": 9,
+    "inheritance_rate": 92.4
+  }
+]
+removals: 0
+
+2.第 7 页历史记录没有问题，显示良好
+
+3.扫描完成自动快照，同时默认命名也转换时间 + 快照重命名，这个开发为一个模块功能，增加增删改查功能 + 历史页建快照按钮
+
+4.P2 | M365/Entra 组成员展开（BPHE 需要） | 新功能 |
+| P3 | "组化建议"（识别直接授权密集用户，建议迁组） | 治理功能 |  这两个先不管
+
+
+5.改变布局，8大功能页面改为侧边选择，增加选择的质感设计，增加选项图标
