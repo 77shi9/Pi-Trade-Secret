@@ -38,4 +38,8 @@ python -c "print(open('web/dist/index.html', encoding='utf-8').read()[:200])"
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 31 回复"` → `git push`）
+侧边栏只有 原 9 项 没有 "文件访问查询" + "审计日志"
 
+顶栏右侧没有 **站点下拉选择器**
+
+品牌区显示 **"Danfoss 权限治理平台"**
