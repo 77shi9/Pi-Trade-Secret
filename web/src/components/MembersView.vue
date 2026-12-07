@@ -77,15 +77,16 @@ const pageSize = ref(50)
 const isSystem = (name) => name.startsWith('Limited Access') || name.startsWith('SharingLinks.')
 
 const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
+  const tokens = keyword.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
   let list = members.value
   if (onlyException.value) {
     list = list.filter(m => m.direct_grant_count > 0 || m.link_count > 0)
   }
-  if (!k) return list
-  return list.filter(m =>
-    (m.email || '').toLowerCase().includes(k) ||
-    (m.name || '').toLowerCase().includes(k))
+  if (!tokens.length) return list
+  return list.filter(m => {
+    const hay = `${(m.email || '')} ${(m.name || '')}`.toLowerCase()
+    return tokens.every(tk => hay.includes(tk))
+  })
 })
 
 const paged = computed(() => {

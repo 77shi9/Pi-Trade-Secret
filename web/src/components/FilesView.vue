@@ -2,7 +2,7 @@
   <div class="page">
     <el-card>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <el-input v-model="keyword" placeholder="输入文件名或路径关键字，如 配方、TS-L1、.docx"
+        <el-input v-model="keyword" placeholder="多关键字空格分隔，如：TS-L1 配方、test docx"
                   style="max-width:420px" clearable @keyup.enter="search" />
         <el-button type="primary" :loading="loading" @click="search">搜索文件</el-button>
         <span class="dim">命中后点"查看访问者"，独立权限文件显示例外授权，继承文件显示继承来源</span>

@@ -59,6 +59,24 @@ class FilesQueryTest(unittest.TestCase):
         flags = [h["unique_flag"] for h in hits]
         self.assertEqual(flags, sorted(flags, reverse=True))
 
+    def test_smart_search_multi_token_and_ranking(self):
+        conn = self._conn()
+        try:
+            # multi-token AND: both tokens must appear
+            hits = search_files(conn, "Docs f1", site_id="WEB1")
+            self.assertEqual(len(hits), 1)
+            self.assertEqual(hits[0]["name"], "f1.txt")
+            # single token matches several
+            hits = search_files(conn, "Docs", site_id="WEB1")
+            self.assertGreater(len(hits), 1)
+            # ranking: name hit ranks before path-only hit
+            names = [h["name"] for h in hits]
+            self.assertEqual(names[0], "Docs")
+            # no tokens -> empty
+            self.assertEqual(search_files(conn, "   "), [])
+        finally:
+            conn.close()
+
     def test_file_access_unique_object(self):
         conn = self._conn()
         try:

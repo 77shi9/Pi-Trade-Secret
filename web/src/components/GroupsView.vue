@@ -57,12 +57,12 @@ async function load() {
 onMounted(load)
 
 const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  if (!k) return groups.value
-  return groups.value.filter(g =>
-    g.group_name.toLowerCase().includes(k) ||
-    g.members.some(m =>
-      (m.email || '').toLowerCase().includes(k) ||
-      (m.name || '').toLowerCase().includes(k)))
+  const tokens = keyword.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!tokens.length) return groups.value
+  return groups.value.filter(g => {
+    const haystacks = [g.group_name.toLowerCase(),
+      ...g.members.map(m => `${(m.email || '')} ${(m.name || '')}`.toLowerCase())]
+    return tokens.every(tk => haystacks.some(h => h.includes(tk)))
+  })
 })
 </script>

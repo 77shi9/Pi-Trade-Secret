@@ -38,17 +38,39 @@ def list_sites(conn: sqlite3.Connection) -> list[dict]:
 
 def search_files(conn: sqlite3.Connection, keyword: str, *,
                  site_id: str | None = None, limit: int = 50) -> list[dict]:
-    """Fuzzy-match objects by path or name (optionally within one site)."""
-    pattern = f"%{keyword.strip()}%"
-    sql = ("SELECT object_key, site_id, object_type, path, name, unique_flag "
-           "FROM objects WHERE (path LIKE ? OR name LIKE ?)")
-    params: list = [pattern, pattern]
+    """Smart file search.
+
+    Multi-token AND matching (space-separated tokens must all appear in
+    path or name), ranked: name-contains before path-only, exact-name
+    matches first, unique-permission objects boosted.
+    """
+    tokens = [tk for tk in keyword.strip().split() if tk]
+    if not tokens:
+        return []
+    where = " AND ".join("(path LIKE ? OR name LIKE ?)" for _ in tokens)
+    params: list = []
+    for tk in tokens:
+        params += [f"%{tk}%", f"%{tk}%"]
     if site_id:
-        sql += " AND site_id = ?"
+        where += " AND site_id = ?"
         params.append(site_id)
-    sql += " ORDER BY unique_flag DESC, path LIMIT ?"
-    params.append(limit)
-    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+    sql = ("SELECT object_key, site_id, object_type, path, name, unique_flag "
+           f"FROM objects WHERE {where}")
+    rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    def score(r: dict) -> tuple:
+        name = (r["name"] or "").lower()
+        path = (r["path"] or "").lower()
+        if name.lower() == keyword.strip().lower():
+            rank = 0                      # exact filename
+        elif all(tk.lower() in name for tk in tokens):
+            rank = 1                      # all tokens in the name
+        else:
+            rank = 2                      # tokens somewhere in the path
+        return (rank, 0 if r["unique_flag"] else 1, path)
+
+    rows.sort(key=score)
+    return rows[:limit]
 
 
 def _nearest_unique_scope(conn: sqlite3.Connection, site_id: str,
