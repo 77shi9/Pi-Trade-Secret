@@ -32,3 +32,4 @@ python -m server     # 重启
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 32 回复"` → `git push`）
 
+1，2，3，，4都没有问题了
