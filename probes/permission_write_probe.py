@@ -23,7 +23,6 @@ import sys
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -51,6 +50,8 @@ def main() -> int:
                         help="drive-relative path of the test file")
     parser.add_argument("--email", default=TEST_GRANTEE,
                         help="grantee email for the temporary grant")
+    parser.add_argument("--group-email", default=None,
+                        help="Entra 组邮箱（可选：额外测组收件人 invite）")
     parser.add_argument("--json-out", default=str(REPO_ROOT / "results" / "permission_write_probe_results.json"))
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
@@ -124,6 +125,66 @@ def main() -> int:
             record("W3", "DELETE 回收授权", False, url, None, e.status,
                    f"回收失败！请手动在网页上移除 {args.email} 的权限: {str(e)[:150]}")
 
+    # ---- 4. GROUP as recipient (Entra group with email) ----
+    test_group_email = args.group_email
+    if test_group_email:
+        url = f"{GRAPH_BASE}/drives/{drive_id}/items/{item_id}/invite"
+        payload = {
+            "recipients": [{"email": test_group_email}],
+            "roles": ["read"],
+            "requireSignIn": True,
+            "sendInvitation": False,
+        }
+        group_perm_id = None
+        try:
+            body = client.post_json(url, payload)
+            values = body.get("value", []) if isinstance(body, dict) else []
+            if values and isinstance(values[0], dict):
+                group_perm_id = values[0].get("id")
+            record("W4", "invite 授权给 Entra 组（组邮箱收件人）", bool(group_perm_id),
+                   url, body, 200, f"permission id: {group_perm_id}")
+        except RequestError as e:
+            record("W4", "invite 授权给 Entra 组（组邮箱收件人）", False, url, None,
+                   e.status, f"HTTP {e.status}: {str(e)[:200]}")
+        if group_perm_id:
+            url = (f"{GRAPH_BASE}/drives/{drive_id}/items/{item_id}"
+                   f"/permissions/{group_perm_id}")
+            try:
+                client.delete(url)
+                record("W5", "回收组授权", True, url, None, 200, "已回收")
+            except RequestError as e:
+                record("W5", "回收组授权", False, url, None, e.status,
+                       f"回收失败，请手动移除: {str(e)[:150]}")
+    else:
+        record("W4", "invite 授权给 Entra 组（组邮箱收件人）", False, "-", None, None,
+               notes="skipped: 无可用组邮箱")
+
+    # ---- 6. PATCH roles (read -> write -> read) on a user grant ----
+    if perm_id:
+        url = (f"{GRAPH_BASE}/drives/{drive_id}/items/{item_id}"
+               f"/permissions/{perm_id}")
+        body = client.post_json(
+            f"{GRAPH_BASE}/drives/{drive_id}/items/{item_id}/invite",
+            {"recipients": [{"email": args.email}], "roles": ["read"],
+             "requireSignIn": True, "sendInvitation": False})
+        values = body.get("value", []) if isinstance(body, dict) else []
+        patch_id = values[0].get("id") if values and isinstance(values[0], dict) else None
+        if patch_id:
+            url2 = f"{GRAPH_BASE}/drives/{drive_id}/items/{item_id}/permissions/{patch_id}"
+            try:
+                client.patch_json(url2, {"roles": ["write"]})
+                record("W6", "PATCH 角色切换（read→write）", True, url2, None, 200,
+                       "角色切换成功")
+                client.delete(url2)
+                record("W7", "回收测试授权", True, url2, None, 200, "已回收")
+            except RequestError as e:
+                record("W6", "PATCH 角色切换", False, url2, None, e.status,
+                       f"HTTP {e.status}: {str(e)[:150]}")
+                try:
+                    client.delete(url2)
+                except Exception:
+                    pass
+
     # ---- summary ----
     summary = {"total": len(results),
                "passed": sum(1 for r in results if r["ok"]),
@@ -134,7 +195,7 @@ def main() -> int:
     elif w1 and w1.get("status") == 403:
         summary["verdict"] = "❌ 写路径被令牌作用域拦截 → 需要管理员同意"
     else:
-        summary["verdict"] = f"⚠️ 见 W1/W3 详情"
+        summary["verdict"] = "警告：见 W1/W3 详情"
 
     out = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "summary": summary, "results": results}
