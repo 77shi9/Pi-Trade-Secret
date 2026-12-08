@@ -108,19 +108,19 @@ onUnmounted(() => clearInterval(timer))
 
 <style scoped>
 .shell { height: 100vh; }
-.side { background: linear-gradient(180deg, #1f3864 0%, #16294a 100%); color: #fff; display: flex; flex-direction: column; }
+.side { background: linear-gradient(180deg, #1a1435 0%, #241b4d 100%); color: #fff; display: flex; flex-direction: column; }
 .brand { display: flex; gap: 12px; align-items: center; padding: 20px 18px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
-.logo { width: 40px; height: 40px; border-radius: 10px; background: #2e75b6; display: grid; place-items: center; font-weight: 800; font-size: 15px; letter-spacing: .5px; }
-.title { font-weight: 700; font-size: 16px; line-height: 1.15; }
-.sub { font-size: 10px; opacity: .65; margin-top: 3px; }
+.logo { width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #1a1435; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+.title { font-weight: 700; font-size: 15px; line-height: 1.2; }
+.sub { font-size: 9px; opacity: .6; margin-top: 3px; letter-spacing: .3px; }
 .menu { border: none; flex: 1; padding-top: 8px; }
-.menu :deep(.el-menu-item) { height: 42px; margin: 2px 10px; border-radius: 8px; transition: all .15s; }
+.menu :deep(.el-menu-item) { height: 40px; margin: 2px 10px; border-radius: 8px; transition: all .15s; }
 .menu :deep(.el-menu-item:hover) { background: rgba(255,255,255,.07); color: #fff; }
-.menu :deep(.el-menu-item.is-active) { background: linear-gradient(90deg, #2e75b6, #3b8bd9); color: #fff; box-shadow: 0 4px 12px rgba(46,117,182,.35); }
-.menu :deep(.el-icon) { font-size: 18px; margin-right: 10px; }
+.menu :deep(.el-menu-item.is-active) { background: var(--accent); color: #1a1435; font-weight: 700; box-shadow: 0 4px 14px rgba(237,155,64,.4); }
+.menu :deep(.el-icon) { font-size: 17px; margin-right: 10px; }
 .footer { padding: 14px 18px; font-size: 11px; opacity: .55; border-top: 1px solid rgba(255,255,255,.08); }
 .dim { margin-top: 3px; }
-.topbar { background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
-.page-title { font-size: 17px; font-weight: 600; color: #1f2937; }
-.main { background: #f5f7fa; padding: 16px 20px; overflow: auto; }
+.topbar { background: #fff; border-bottom: 1px solid #e8e6f4; display: flex; align-items: center; justify-content: space-between; }
+.page-title { font-size: 17px; font-weight: 700; color: var(--accent); }
+.main { padding: 0 20px 20px; overflow: auto; }
 </style>

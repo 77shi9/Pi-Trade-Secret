@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="成员权限查询" subtitle="输入邮箱，查看其直接授权、所属组、共享链接与通过组的访问" />
     <el-card>
       <div style="display:flex;gap:10px">
         <el-input v-model="email" placeholder="输入成员邮箱，如 yong.hu@danfoss.com"
@@ -82,6 +83,7 @@ import { ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api, roleTagType } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const props = defineProps({ initialEmail: { type: String, default: '' } })
 const email = ref('')

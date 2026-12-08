@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="治理操作台" subtitle="生成清除方案、预览执行、验证零残留（写操作需二次确认）" />
     <el-alert type="warning" :closable="false" style="margin-bottom:12px"
               title="安全说明：清除操作默认预览；真正执行需要二次确认并写入审计日志。系统组与 M365 组不会被自动修改。" />
 
@@ -65,6 +66,7 @@
 import { ref } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { api } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const email = ref('')
 const plan = ref(null)

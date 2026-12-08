@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="组成员" subtitle="全部站点组及其成员明细（系统组自动标注）" />
     <el-card>
       <div style="display:flex;gap:10px;align-items:center">
         <el-input v-model="keyword" placeholder="搜索组名 / 成员邮箱 / 姓名" style="max-width:360px" clearable />
@@ -40,6 +41,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const groups = ref([])
 const keyword = ref('')

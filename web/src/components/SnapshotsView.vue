@@ -1,5 +1,6 @@
 <template>
   <div>
+    <PageHeader title="快照管理" subtitle="创建、重命名、删除快照；快照是变化对比与审计留痕的基础" />
     <el-card>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <el-input v-model="newName" placeholder="新快照名称（默认本地时间）" style="width:240px" />
@@ -68,6 +69,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
+import PageHeader from './PageHeader.vue'
 
 defineEmits(['diff-with'])
 

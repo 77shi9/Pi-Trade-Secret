@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="时间线" subtitle="历次扫描走势与站点内容变更记录" />
     <el-card>
       <template #header>扫描历史（对象数与独立作用域）</template>
       <div ref="chart" style="height: 340px" />
@@ -30,6 +31,7 @@ import { onMounted, ref, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { api, fmt } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const chart = ref(null)
 const removals = ref([])

@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="历史记录" subtitle="全部扫描运行记录与错误明细" />
     <el-card>
       <template #header>
         <div style="display:flex;justify-content:space-between;align-items:center">
@@ -60,6 +61,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const runs = ref([])
 const snapping = ref(null)

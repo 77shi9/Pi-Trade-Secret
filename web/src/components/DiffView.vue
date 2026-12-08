@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <PageHeader title="变化对比" subtitle="任意两个快照之间的权限增删改（可按成员筛选）" />
     <el-card>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span>快照 A</span>
@@ -55,6 +56,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
+import PageHeader from './PageHeader.vue'
 
 const props = defineProps({ presetB: { type: Number, default: null } })
 const snapshots = ref([])
