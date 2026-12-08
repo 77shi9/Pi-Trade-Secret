@@ -1,15 +1,6 @@
 <template>
   <div>
-    <PageHeader title="仪表盘" subtitle="站点权限底账、例外权限与扫描运行状态">
-      <template #actions>
-        <el-input v-model="newSite"
-                  placeholder="新站点 URL（可选）https://x.sharepoint.com/sites/Site"
-                  style="width:340px" size="default" clearable />
-        <el-button type="primary" :loading="starting" @click="startScan">
-          {{ overview?.scan_running ? '扫描进行中…' : '启动扫描' }}
-        </el-button>
-      </template>
-    </PageHeader>
+    <PageHeader title="仪表盘" subtitle="站点权限底账、例外权限与扫描运行状态" />
 
     <div class="dim" style="margin-top:-14px;margin-bottom:16px">
       留空 URL = 重新扫描当前站点；填写新站点 URL = 添加新站点（数据自动按站点隔离）
@@ -65,7 +56,23 @@
 
     <!-- 扫描记录 -->
     <el-card style="margin-top:16px">
-      <template #header>扫描记录</template>
+      <template #header>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <span>扫描记录</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <el-input v-model="newSite"
+                      placeholder="新站点 URL（可选）https://x.sharepoint.com/sites/Site"
+                      style="width:300px" size="small" clearable />
+            <el-button size="small" @click="load">刷新</el-button>
+            <el-button size="small" type="primary" :loading="starting" @click="startScan">
+              {{ overview?.scan_running ? '扫描进行中…' : '启动扫描' }}
+            </el-button>
+          </div>
+        </div>
+        <div style="margin-top:4px;font-size:11px;color:#6b7280">
+          留空 URL = 重新扫描当前站点；填写新站点 URL = 添加新站点（数据自动按站点隔离）
+        </div>
+      </template>
       <el-table :data="scans" size="small">
         <el-table-column prop="run_id" label="运行 ID" min-width="200" class-name="mono" />
         <el-table-column label="状态" width="110">
