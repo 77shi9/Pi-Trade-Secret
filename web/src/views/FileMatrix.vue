@@ -53,8 +53,8 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { siteParam } from '../siteState'
-import PageHeader from './PageHeader.vue'
-import PermissionMatrix from './PermissionMatrix.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PermissionMatrix from '../components/PermissionMatrix.vue'
 
 const keyword = ref('')
 const files = ref([])

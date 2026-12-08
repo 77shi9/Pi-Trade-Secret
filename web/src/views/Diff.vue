@@ -56,9 +56,11 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
-const props = defineProps({ presetB: { type: Number, default: null } })
+import { useRoute, useRouter } from 'vue-router'
+const route = useRoute()
+const router = useRouter()
 const snapshots = ref([])
 const a = ref(null)
 const b = ref(null)
@@ -69,9 +71,10 @@ const loading = ref(false)
 onMounted(async () => {
   try { snapshots.value = (await api('/api/snapshots')).snapshots }
   catch (e) { ElMessage.error(String(e)); return }
-  if (props.presetB) {
-    const idx = snapshots.value.findIndex(s => s.snapshot_id === props.presetB)
-    b.value = props.presetB
+  const presetB = Number(route.query.b) || null
+  if (presetB) {
+    const idx = snapshots.value.findIndex(s => s.snapshot_id === presetB)
+    b.value = presetB
     a.value = idx > 0 ? snapshots.value[idx - 1].snapshot_id : snapshots.value[0]?.snapshot_id
     if (a.value && a.value !== b.value) await run()
   } else if (snapshots.value.length >= 2) {

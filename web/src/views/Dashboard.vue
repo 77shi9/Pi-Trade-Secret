@@ -106,8 +106,8 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
 import { selectedSite } from '../siteState'
-import PageHeader from './PageHeader.vue'
-import StatusTag from './StatusTag.vue'
+import PageHeader from '../components/PageHeader.vue'
+import StatusTag from '../components/StatusTag.vue'
 
 const palette = ['#E8730C', '#2563EB', '#15803D', '#6B7280', '#B91C1C']
 const overview = ref(null)

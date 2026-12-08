@@ -31,7 +31,7 @@ import { onMounted, ref, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { api, fmt } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
 const chart = ref(null)
 const removals = ref([])

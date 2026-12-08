@@ -83,18 +83,20 @@ import { ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import RoleTag from './RoleTag.vue'
-import PageHeader from './PageHeader.vue'
+import RoleTag from '../components/RoleTag.vue'
+import PageHeader from '../components/PageHeader.vue'
 
-const props = defineProps({ initialEmail: { type: String, default: '' } })
+import { useRoute } from 'vue-router'
+const route = useRoute()
 const email = ref('')
 const report = ref(null)
 const plan = ref(null)
 const loading = ref(false)
 const planning = ref(false)
 
-watch(() => props.initialEmail, (v) => {
-  if (v) { email.value = v; search() }
+// 深链接支持：/member?email=xxx 自动检索
+watch(() => route.query.email, (v) => {
+  if (v) { email.value = String(v); search() }
 }, { immediate: true })
 
 // re-run the current query when the global site selection changes

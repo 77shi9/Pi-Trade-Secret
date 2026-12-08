@@ -53,7 +53,7 @@
       <el-table-column label="操作" width="110">
         <template #default="{row}">
           <el-button size="small" link type="primary"
-                     @click="$emit('open-member', row.email)">查询详情 →</el-button>
+                     @click="router.push({ path: '/member', query: { email: row.email } })">查询详情 →</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -67,9 +67,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { api } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
-defineEmits(['open-member'])
+import { useRouter } from 'vue-router'
+const router = useRouter()
 
 const members = ref([])
 const keyword = ref('')

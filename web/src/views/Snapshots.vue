@@ -69,7 +69,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
 defineEmits(['diff-with'])
 

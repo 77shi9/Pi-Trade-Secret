@@ -66,7 +66,7 @@
 import { ref } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { api } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
 const email = ref('')
 const plan = ref(null)

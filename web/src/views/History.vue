@@ -59,8 +59,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
-import StatusTag from './StatusTag.vue'
-import PageHeader from './PageHeader.vue'
+import StatusTag from '../components/StatusTag.vue'
+import PageHeader from '../components/PageHeader.vue'
 
 const runs = ref([])
 const snapping = ref(null)

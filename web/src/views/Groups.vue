@@ -41,7 +41,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import PageHeader from './PageHeader.vue'
+import PageHeader from '../components/PageHeader.vue'
 
 const groups = ref([])
 const keyword = ref('')
