@@ -33,3 +33,6 @@ git push
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 35 回复"` → `git push`）
 
+python probes\permission_write_probe.py https://danfoss.sharepoint.com/sites/TradeSecret
+usage: permission_write_probe.py [-h] [--drive DRIVE] [--rel REL] [--email EMAIL] [--json-out JSON_OUT] [--verbose]
+permission_write_probe.py: error: unrecognized arguments: https://danfoss.sharepoint.com/sites/TradeSecret
