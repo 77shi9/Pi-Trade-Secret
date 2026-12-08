@@ -22,7 +22,7 @@ from remediate.apply import execute_plan
 from remediate.plan import build_plan
 from remediate.verify import verify_user
 from scan.scanner import run_scan
-from store.schema import connect, get_latest_full_run, init_schema
+from store.schema import connect, get_latest_full_runs, init_schema
 
 from server.state import ScanRegistry, ServerProgressReporter
 
@@ -134,24 +134,26 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     def groups(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
-            latest = get_latest_full_run(conn)
-            if not latest:
+            latest_runs = get_latest_full_runs(conn, site or None)
+            if not latest_runs:
                 return {"groups": [], "total_members": 0}
+            run_ph = ",".join("?" for _ in latest_runs)
             rows = conn.execute(
                 "SELECT g.group_id, g.group_name, g.description, "
                 "(SELECT COUNT(*) FROM site_group_members m "
                 " WHERE m.site_id = g.site_id AND m.group_id = g.group_id "
-                "   AND m.last_seen_run_id = ?) AS member_count "
-                "FROM site_groups g WHERE g.last_seen_run_id = ? "
+                "   AND m.last_seen_run_id IN (" + run_ph + ")) AS member_count "
+                "FROM site_groups g WHERE g.last_seen_run_id IN (" + run_ph + ") "
                 + ("AND g.site_id = ? " if site else "") +
                 "ORDER BY g.group_id",
-                (latest, latest) + ((site,) if site else ())).fetchall()
+                latest_runs + latest_runs + (list((site,)) if site else []),).fetchall()
             members_by_group: dict[int, list] = {}
             for m in conn.execute(
                 "SELECT group_id, member_key, member_email, member_name, member_login, "
-                "member_type FROM site_group_members WHERE last_seen_run_id = ? "
+                "member_type FROM site_group_members WHERE last_seen_run_id IN ("
+                + run_ph + ") "
                 + ("AND site_id = ? " if site else ""),
-                (latest,) + ((site,) if site else ())).fetchall():
+                latest_runs + (list((site,)) if site else []),).fetchall():
                 members_by_group.setdefault(m["group_id"], []).append({
                     "email": m["member_email"], "name": m["member_name"],
                     "login": m["member_login"], "type": m["member_type"],
@@ -223,10 +225,11 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                              "sharing_links", "site_groups", "site_group_members",
                              "principals")
             }
-            latest = get_latest_full_run(conn)
+            latest_runs = get_latest_full_runs(conn)
             groups_count = conn.execute(
-                "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id = ?",
-                (latest,)).fetchone()[0] if latest else 0
+                "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id IN ("
+                + ",".join("?" for _ in latest_runs) + ")",
+                latest_runs,).fetchone()[0] if latest_runs else 0
             last_scan_time = conn.execute(
                 "SELECT started_at FROM scan_runs WHERE scan_mode='scope_full' "
                 "ORDER BY started_at DESC, rowid DESC LIMIT 1"

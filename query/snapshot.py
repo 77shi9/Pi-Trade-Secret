@@ -19,7 +19,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 
-from store.schema import get_latest_full_run
+from store.schema import get_latest_full_runs
 
 _GRANTS_SQL = """
 SELECT ra.scope_id, ps.root_path, ps.scope_type, ra.principal_key,
@@ -28,7 +28,7 @@ SELECT ra.scope_id, ps.root_path, ps.scope_type, ra.principal_key,
 FROM role_assignments ra
 JOIN permission_scopes ps ON ps.scope_id = ra.scope_id
 LEFT JOIN principals p ON p.principal_key = ra.principal_key
-WHERE ra.last_seen_run_id = ?
+WHERE ra.last_seen_run_id IN ({})
 ORDER BY ps.root_path, ra.principal_key
 """
 
@@ -37,7 +37,7 @@ SELECT m.group_id, sg.group_name, m.member_key, m.member_login,
        m.member_email, m.member_name, m.member_type
 FROM site_group_members m
 JOIN site_groups sg ON sg.site_id = m.site_id AND sg.group_id = m.group_id
-WHERE m.last_seen_run_id = ?
+WHERE m.last_seen_run_id IN ({})
 ORDER BY sg.group_id, m.member_key
 """
 
@@ -46,23 +46,28 @@ SELECT sl.scope_id, ps.root_path, sl.link_id, sl.link_type, sl.link_scope,
        sl.web_url, sl.owner_email, sl.recipients_json, sl.recipient_count
 FROM sharing_links sl
 JOIN permission_scopes ps ON ps.scope_id = sl.scope_id
-WHERE sl.last_seen_run_id = ?
+WHERE sl.last_seen_run_id IN ({})
 ORDER BY ps.root_path, sl.link_id
 """
 
 
 def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
                     name: str | None = None, notes: str | None = None) -> dict:
-    """Copy the current grant state (as of the latest scan) into a snapshot."""
-    latest = get_latest_full_run(conn)
-    if not latest:
+    """Copy the current grant state (as of every site's latest scan) into a
+    snapshot — covering ALL sites, not just the most recently scanned one."""
+    runs = get_latest_full_runs(conn)   # per-site latest union
+    if not runs:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+    run_ph = ",".join("?" for _ in runs)
+    run_params: list = list(runs)
     site_row = conn.execute(
-        "SELECT site_id FROM scan_runs WHERE run_id = ?", (latest,)
+        "SELECT site_id FROM scan_runs WHERE run_id = ?",
+        (runs[-1],)
     ).fetchone()
 
     rows: list[tuple] = []
-    for r in conn.execute(_GRANTS_SQL, (latest,)).fetchall():
+    grants_sql = _GRANTS_SQL.format(", ".join("?" for _ in run_params))
+    for r in conn.execute(grants_sql, run_params).fetchall():
         rows.append((
             r["scope_id"], r["root_path"], "role_assignment", r["principal_key"],
             r["principal_type"], r["principal_email"], r["roles"], None,
@@ -73,7 +78,8 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
                 "display_name": r["display_name"],
             }, ensure_ascii=False),
         ))
-    for r in conn.execute(_MEMBERS_SQL, (latest,)).fetchall():
+    members_sql = _MEMBERS_SQL.format(", ".join("?" for _ in run_params))
+    for r in conn.execute(members_sql, run_params).fetchall():
         rows.append((
             f"group:{r['group_id']}", r["group_name"], "site_group",
             r["member_key"], r["member_type"], r["member_email"], None, None,
@@ -83,7 +89,8 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
                 "group_id": r["group_id"],
             }, ensure_ascii=False),
         ))
-    for r in conn.execute(_LINKS_SQL, (latest,)).fetchall():
+    links_sql = _LINKS_SQL.format(", ".join("?" for _ in run_params))
+    for r in conn.execute(links_sql, run_params).fetchall():
         rows.append((
             r["scope_id"], r["root_path"], "sharing_link",
             f"link:{r['link_id']}", None, r["owner_email"],
@@ -100,8 +107,8 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
     cursor = conn.execute(
         "INSERT INTO scope_snapshots(created_at, source_run_id, site_id, "
         "row_count, metadata_json, name, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (created_at, latest, site_row["site_id"] if site_row else None,
-         len(rows), json.dumps({"trigger": trigger}, ensure_ascii=False),
+        (created_at, ",".join(runs), site_row["site_id"] if site_row else None,
+         len(rows), json.dumps({"trigger": trigger, "runs": runs}, ensure_ascii=False),
          name, notes),
     )
     snapshot_id = cursor.lastrowid
@@ -115,7 +122,7 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
     return {
         "snapshot_id": snapshot_id,
         "created_at": created_at,
-        "source_run_id": latest,
+        "source_run_ids": runs,
         "row_count": len(rows),
         "trigger": trigger,
         "name": name,

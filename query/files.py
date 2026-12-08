@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from store.schema import get_latest_full_run
+from store.schema import get_latest_full_runs
 
 _HOP_LIMIT = 60
 
@@ -104,7 +104,6 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
     - inherited object   -> mode 'inherited': 'no exception permissions';
        reports the nearest unique ancestor scope and that scope's grants.
     """
-    latest = get_latest_full_run(conn)
     obj = conn.execute(
         "SELECT object_key, site_id, object_type, path, name, parent_path, "
         "unique_flag, scope_id FROM objects WHERE object_key = ?",
@@ -112,6 +111,12 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
     ).fetchone()
     if obj is None:
         raise ValueError(f"对象不存在: {object_key}")
+
+    runs = get_latest_full_runs(conn, obj["site_id"])   # per-site current state
+    if not runs:
+        raise ValueError(f"站点 {obj['site_id']} 尚无成功扫描")
+    run_placeholders = ",".join("?" for _ in runs)
+    run_params: list = list(runs)
 
     if obj["unique_flag"]:
         scope_key = obj["object_key"]
@@ -131,9 +136,10 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
             "p.email, p.display_name "
             "FROM role_assignments ra "
             "LEFT JOIN principals p ON p.principal_key = ra.principal_key "
-            "WHERE ra.scope_id = ? AND ra.last_seen_run_id = ? "
+            "WHERE ra.scope_id = ? AND ra.last_seen_run_id IN ("
+            + run_placeholders + ") "
             "ORDER BY p.email, ra.principal_key",
-            (scope_key, latest),
+            [scope_key] + run_params,
         ).fetchall()
     ]
     links = [
@@ -142,8 +148,9 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
          "recipients": json.loads(r["recipients_json"] or "[]")}
         for r in conn.execute(
             "SELECT link_type, link_scope, web_url, recipients_json, recipient_count "
-            "FROM sharing_links WHERE scope_id = ? AND last_seen_run_id = ?",
-            (scope_key, latest),
+            "FROM sharing_links WHERE scope_id = ? AND last_seen_run_id IN ("
+            + run_placeholders + ")",
+            (scope_key,) + tuple(run_params),
         ).fetchall()
     ]
 
