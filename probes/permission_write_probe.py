@@ -44,6 +44,8 @@ EXCERPT = 400
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Graph permission write probe (auto-reverted)")
+    parser.add_argument("site_url", nargs="?", default=None,
+                        help="可选：站点 URL（探测目标已内置，传入也会被忽略）")
     parser.add_argument("--drive", default=DEFAULT_DRIVE)
     parser.add_argument("--rel", default=DEFAULT_REL,
                         help="drive-relative path of the test file")
