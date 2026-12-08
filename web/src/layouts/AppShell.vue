@@ -63,11 +63,7 @@
       </div>
 
       <el-main class="main">
-        <router-view v-slot="{ Component }">
-          <keep-alive :max="12">
-            <component :is="Component" />
-          </keep-alive>
-        </router-view>
+        <slot />
       </el-main>
     </el-container>
   </el-container>

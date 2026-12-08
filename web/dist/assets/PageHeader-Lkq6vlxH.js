@@ -1,0 +1,1 @@
+import{h as i,c as o,d as t,t as s,C as l}from"./index-Dj_dA37P.js";const c={class:"page-header"},n={class:"titles"},r={class:"subtitle"},d={class:"actions"},u={__name:"PageHeader",props:{title:String,subtitle:String},setup(e){return(a,_)=>(i(),o("div",c,[t("div",n,[t("h2",null,s(e.title),1),t("div",r,s(e.subtitle),1)]),t("div",d,[l(a.$slots,"default")])]))}};export{u as _};
