@@ -297,18 +297,42 @@ def init_schema(conn: sqlite3.Connection) -> dict:
             "migrated_from": migrated_from}
 
 
-def get_latest_full_run(conn: sqlite3.Connection) -> str | None:
+def get_latest_full_runs(conn: sqlite3.Connection,
+                         site_id: str | None = None) -> list[str]:
+    """Latest scope_full run id PER SITE (the multi-site current-state set).
+
+    With site_id: the latest run of that one site (single-element list).
+    Without: the latest run of each scanned site — a row from any of these
+    runs is "current" for its own site, which is what per-site queries and
+    the pruning policy must use (a global 'latest' would wrongly retire the
+    other sites' inventories).
+    """
+    if site_id:
+        row = conn.execute(
+            "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
+            "AND site_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+            (site_id,),
+        ).fetchone()
+        return [row["run_id"]] if row else []
+    return [
+        r["run_id"] for r in conn.execute(
+            "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
+            "AND rowid IN (SELECT MAX(rowid) FROM scan_runs "
+            "WHERE scan_mode = 'scope_full' GROUP BY site_id)"
+        ).fetchall()
+    ]
+
+
+def get_latest_full_run(conn: sqlite3.Connection,
+                        site_id: str | None = None) -> str | None:
     """Public interface: run_id of the latest successful-ish full scan.
 
     All "current state" queries filter on this run_id, so callers must not
     reimplement the ordering (started_at DESC, rowid DESC = stable even for
     same-second runs).
     """
-    row = conn.execute(
-        "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
-        "ORDER BY started_at DESC, rowid DESC LIMIT 1"
-    ).fetchone()
-    return row["run_id"] if row else None
+    runs = get_latest_full_runs(conn, site_id)
+    return runs[0] if runs else None
 
 
 def schema_status(conn: sqlite3.Connection) -> dict:

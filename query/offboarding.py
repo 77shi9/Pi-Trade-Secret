@@ -24,18 +24,17 @@ def _is_system_group(group_name: str) -> bool:
     return name.startswith("Limited Access") or name.startswith("SharingLinks.")
 
 
-def _latest_run_id(conn: sqlite3.Connection) -> str | None:
-    """Deprecated alias; use store.schema.get_latest_full_run."""
-    from store.schema import get_latest_full_run
-    return get_latest_full_run(conn)
-
-
 def query_grants(conn: sqlite3.Connection, email: str,
                  site_id: str | None = None) -> dict:
     """Full grant inventory for one email (optionally within one site)."""
     email = str(email or "").strip().lower()
     principal_key = f"user:{email}"
-    latest_run = _latest_run_id(conn)
+    from store.schema import get_latest_full_runs
+    runs = get_latest_full_runs(conn, site_id)
+    if not runs:
+        runs = ["__no_data__"]
+    run_placeholders = ",".join("?" for _ in runs)
+    run_params: list = list(runs)
     site_params: list = [site_id] if site_id else []
 
     direct = [
@@ -46,10 +45,11 @@ def query_grants(conn: sqlite3.Connection, email: str,
             "FROM role_assignments ra "
             "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
             "LEFT JOIN principals p ON p.principal_key = ra.principal_key "
-            "WHERE ra.principal_key = ? AND ra.last_seen_run_id = ?"
+            "WHERE ra.principal_key = ? AND ra.last_seen_run_id IN ("
+            + run_placeholders + ")"
             + (" AND ps.site_id = ?" if site_id else "") +
             " ORDER BY ps.root_path",
-            [principal_key, latest_run] + site_params,
+            [principal_key] + run_params + site_params,
         )
     ]
 
@@ -59,10 +59,10 @@ def query_grants(conn: sqlite3.Connection, email: str,
             "FROM site_group_members m "
             "JOIN site_groups sg ON sg.site_id = m.site_id AND sg.group_id = m.group_id "
             "WHERE (m.member_key = ? OR m.member_email = ?) "
-            "AND m.last_seen_run_id = ? "
+            "AND m.last_seen_run_id IN (" + run_placeholders + ") "
             + ("AND m.site_id = ? " if site_id else "") +
             "ORDER BY sg.group_id",
-            [principal_key, email, latest_run] + ([site_id] if site_id else []),
+            [principal_key, email] + run_params + ([site_id] if site_id else []),
         )
     ]
     for row in memberships:
@@ -74,10 +74,10 @@ def query_grants(conn: sqlite3.Connection, email: str,
         "FROM sharing_links sl "
         "JOIN permission_scopes ps ON ps.scope_id = sl.scope_id "
         "WHERE (sl.owner_email = ? OR sl.recipients_json LIKE ?) "
-        "AND sl.last_seen_run_id = ? "
+        "AND sl.last_seen_run_id IN (" + run_placeholders + ") "
         + ("AND ps.site_id = ? " if site_id else "") +
         "ORDER BY ps.root_path",
-        [email, f"%{email}%", latest_run] + ([site_id] if site_id else []),
+        [email, f"%{email}%"] + run_params + ([site_id] if site_id else []),
     ).fetchall()
     links = []
     for row in link_rows:
@@ -109,9 +109,9 @@ def query_grants(conn: sqlite3.Connection, email: str,
             "SELECT group_key, group_name, group_mail "
             "FROM m365_group_members "
             "WHERE (member_key = ? OR member_email = ?) "
-            "AND last_seen_run_id = ? "
+            "AND last_seen_run_id IN (" + run_placeholders + ") "
             "ORDER BY group_name",
-            [principal_key, email, latest_run],
+            [principal_key, email] + run_params,
         )
     ]
 
@@ -124,10 +124,12 @@ def query_grants(conn: sqlite3.Connection, email: str,
             "JOIN role_assignments ra ON ra.principal_key = 'spgroup:' || m.group_id "
             "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
             "WHERE (m.member_key = ? OR m.member_email = ?) "
-            "AND m.last_seen_run_id = ? AND ra.last_seen_run_id = ? " +
+            "AND m.last_seen_run_id IN (" + run_placeholders + ") "
+            "AND ra.last_seen_run_id IN (" + run_placeholders + ") " +
             ("AND m.site_id = ? " if site_id else "") +
             "ORDER BY ps.root_path",
-            [principal_key, email, latest_run, latest_run] + ([site_id] if site_id else []),
+            [principal_key, email] + run_params + run_params
+            + ([site_id] if site_id else []),
         )
     ]
 
@@ -151,9 +153,16 @@ def list_site_members(conn: sqlite3.Connection,
     frontend member directory. Group rows for system groups are flagged,
     never merged away (they explain access but are not editable).
     """
-    latest = _latest_run_id(conn)
-    if not latest:
+    from store.schema import get_latest_full_runs
+    runs = get_latest_full_runs(conn, site_id)
+    if not runs:
+        if site_id:
+            # unknown site / never scanned: empty directory is correct
+            return {"members": [], "total": 0}
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+    run_placeholders = ",".join("?" for _ in runs)
+    run_params: list = list(runs)
+    site_params: list = [site_id] if site_id else []
 
     members: dict[str, dict] = {}
 
@@ -171,9 +180,10 @@ def list_site_members(conn: sqlite3.Connection,
         "m.group_id, g.group_name, g.last_seen_run_id AS gls "
         "FROM site_group_members m "
         "JOIN site_groups g ON g.site_id = m.site_id AND g.group_id = m.group_id "
-        "WHERE m.last_seen_run_id = ? AND g.last_seen_run_id = ? "
+        "WHERE m.last_seen_run_id IN (" + run_placeholders + ") "
+        "AND g.last_seen_run_id IN (" + run_placeholders + ") "
         + ("AND m.site_id = ? " if site_id else ""),
-        [latest, latest] + ([site_id] if site_id else []),
+        run_params + run_params + site_params,
     ).fetchall():
         e = entry(row["member_key"], row["member_email"],
                   row["member_name"], row["member_type"] or "user")
@@ -189,9 +199,10 @@ def list_site_members(conn: sqlite3.Connection,
         "FROM role_assignments ra "
         "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
         "LEFT JOIN principals p ON p.principal_key = ra.principal_key "
-        "WHERE ra.last_seen_run_id = ? AND ra.principal_key LIKE 'user:%' "
+        "WHERE ra.last_seen_run_id IN (" + run_placeholders + ") "
+        "AND ra.principal_key LIKE 'user:%' "
         + ("AND ps.site_id = ? " if site_id else ""),
-        [latest] + ([site_id] if site_id else []),
+        run_params + site_params,
     ).fetchall():
         e = entry(row["principal_key"], row["email"],
                   row["display_name"], "user")
@@ -205,8 +216,9 @@ def list_site_members(conn: sqlite3.Connection,
         "sl.owner_email, ps.root_path "
         "FROM sharing_links sl "
         "JOIN permission_scopes ps ON ps.scope_id = sl.scope_id "
-        "WHERE sl.last_seen_run_id = ? " + ("AND ps.site_id = ? " if site_id else ""),
-        [latest] + ([site_id] if site_id else []),
+        "WHERE sl.last_seen_run_id IN (" + run_placeholders + ") "
+        + ("AND ps.site_id = ? " if site_id else ""),
+        run_params + site_params,
     ).fetchall():
         for recipient in json.loads(row["recipients_json"] or "[]"):
             user = recipient.get("user") if isinstance(recipient, dict) else None

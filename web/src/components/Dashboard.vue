@@ -36,11 +36,14 @@
       <template #header>
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span>扫描记录</span>
-          <div>
-            <el-button size="small" @click="load">刷新</el-button>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <el-input v-model="newSite" placeholder="新站点 URL（可选）" style="width:320px" size="small" clearable />
             <el-button size="small" type="primary" :loading="starting" @click="startScan">
-              {{ overview?.scan_running ? '扫描进行中…' : '启动新扫描' }}
+              {{ overview?.scan_running ? '扫描进行中…' : '启动扫描' }}
             </el-button>
+          </div>
+          <div style="margin-top:4px;font-size:11px;color:#6b7280">
+            留空 URL = 重新扫描当前站点；填写新站点 URL = 添加新站点（数据自动按站点隔离）
           </div>
         </div>
       </template>
@@ -78,6 +81,7 @@ import { api, fmt } from '../api'
 const overview = ref(null)
 const scans = ref([])
 const starting = ref(false)
+const newSite = ref('')
 const scopeChart = ref(null)
 const stageChart = ref(null)
 let timer = null
@@ -112,13 +116,15 @@ function renderCharts() {
   if (stageChart.value && st) {
     let chart = charts[1] || echarts.init(stageChart.value)
     charts[1] = chart
+    const entries = Object.entries(st).sort((x, y) => y[1] - x[1])
     chart.setOption({
       tooltip: { trigger: 'axis', valueFormatter: (v) => v + ' s' },
-      xAxis: { type: 'category', data: Object.keys(st) },
-      // log axis: enumeration (~800s) vs permissions (~1s) share one chart
-      yAxis: { type: 'log', min: 0.1, axisLabel: { formatter: (v) => v + 's' } },
-      series: [{ type: 'bar', data: Object.values(st).map(v => Math.max(v, 0.1)),
-                 label: { show: true, position: 'top', formatter: (p) => st[Object.keys(st)[p.dataIndex]] + 's' } }]
+      grid: { left: 60, right: 40, bottom: 30 },
+      xAxis: { type: 'category', data: entries.map(([k]) => k),
+               axisLabel: { rotate: 20, fontSize: 11 } },
+      yAxis: { type: 'value', name: '秒' },
+      series: [{ type: 'bar', data: entries.map(([, v]) => v),
+                 label: { show: true, position: 'top', formatter: (p) => p.value + 's' } }]
     })
   }
 }
@@ -135,11 +141,14 @@ async function load() {
 async function startScan() {
   starting.value = true
   try {
-    await api('/api/scan', { method: 'POST', body: JSON.stringify({}) })
+    const body = newSite.value.trim() ? { site_url: newSite.value.trim() } : {}
+    await api('/api/scan', { method: 'POST', body: JSON.stringify(body) })
     await pollUntilDone()
     await load()
+    newSite.value = ''
   } catch (e) {
-    ElMessage.warning(String(e).startsWith('409') ? '已有扫描在运行中' : `启动失败：${e}`)
+    const msg = String(e)
+    ElMessage.warning(msg.startsWith('409') ? '已有扫描在运行中' : `启动失败：${msg}`)
   }
   starting.value = false
 }

@@ -149,13 +149,14 @@ def build_plan(conn: sqlite3.Connection, email: str,
                 "note": "系统管理组，不可手动移除",
             })
             continue
-        from store.schema import get_latest_full_run
+        from store.schema import get_latest_full_runs
+        latest_runs = get_latest_full_runs(conn)
         login_row = conn.execute(
             "SELECT member_login, member_email FROM site_group_members "
             "WHERE group_id = ? AND (member_key = ? OR member_email = ?) "
-            "AND last_seen_run_id = ?",
-            (member["group_id"], report["principal_key"], email,
-             get_latest_full_run(conn)),
+            "AND last_seen_run_id IN ("
+            + ",".join("?" for _ in latest_runs) + ")",
+            [member["group_id"], report["principal_key"], email] + latest_runs,
         ).fetchone()
         operations.append({
             "op": "remove_site_group_member",

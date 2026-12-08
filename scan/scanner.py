@@ -334,7 +334,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
             # deleting them here would silently wipe valid inventory
             try:
                 from store.maintenance import prune_stale
-                prune_result = prune_stale(conn)
+                prune_result = prune_stale(conn, run_id=run_id)
                 if prune_result["total"]:
                     LOGGER.info("[SCAN] pruned %d stale rows (deleted from site)",
                                 prune_result["total"])

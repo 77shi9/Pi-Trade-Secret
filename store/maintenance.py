@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import sqlite3
 
-from store.schema import get_latest_full_run
 
 _CURRENT_TABLES: tuple[tuple[str, str], ...] = (
     # (table, stale predicate column) — current-state tables, no FK between them
@@ -51,7 +50,7 @@ def prune_snapshots(conn: sqlite3.Connection, keep: int = 10) -> dict:
     return {"removed_snapshots": len(stale), "remaining_snapshots": remaining}
 
 
-def prune_stale(conn: sqlite3.Connection) -> dict:
+def prune_stale(conn: sqlite3.Connection, run_id: str | None = None) -> dict:
     """Delete current-state rows not seen in the latest full scan.
 
     Objects deleted from the site are recorded in object_removals first,
@@ -59,34 +58,41 @@ def prune_stale(conn: sqlite3.Connection) -> dict:
     """
     from datetime import datetime, timezone
 
-    latest = get_latest_full_run(conn)
-    if not latest:
+    from store.schema import get_latest_full_runs
+    observed_by = run_id or "manual"
+    latest_runs = get_latest_full_runs(conn)   # per-site current-state set
+    if not latest_runs:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+    placeholders = ",".join("?" for _ in latest_runs)
 
-    # record disappearing objects before deleting them
+    # record disappearing objects before deleting them. A row is stale only
+    # when its last_seen is not the latest run OF ITS OWN SITE — multi-site
+    # inventories must never retire each other.
     removed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     stale_objects = conn.execute(
         "SELECT object_key, object_type, path, name FROM objects "
-        "WHERE last_seen_run_id IS NOT NULL AND last_seen_run_id != ?",
-        (latest,),
+        "WHERE last_seen_run_id IS NOT NULL "
+        f"AND last_seen_run_id NOT IN ({placeholders})",
+        latest_runs,
     ).fetchall()
     if stale_objects:
         conn.executemany(
             "INSERT OR IGNORE INTO object_removals"
             "(run_id, removed_at, object_key, object_type, path, name) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            [(latest, removed_at, r["object_key"], r["object_type"],
+            [(observed_by, removed_at, r["object_key"], r["object_type"],
               r["path"], r["name"]) for r in stale_objects],
         )
 
     removed: dict[str, int] = {}
     for table, column in _CURRENT_TABLES:
         cursor = conn.execute(
-            f"DELETE FROM {table} WHERE {column} IS NOT NULL AND {column} != ?",
-            (latest,),
+            f"DELETE FROM {table} WHERE {column} IS NOT NULL "
+            f"AND {column} NOT IN ({placeholders})",
+            latest_runs,
         )
         removed[table] = cursor.rowcount
     conn.commit()
-    return {"latest_run_id": latest, "removed": removed,
+    return {"latest_run_ids": latest_runs, "removed": removed,
             "objects_removals_recorded": len(stale_objects),
             "total": sum(removed.values())}
