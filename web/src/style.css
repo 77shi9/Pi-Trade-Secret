@@ -1,100 +1,166 @@
-/* Danfoss 权限治理平台 — 商业化风格（ShareGate/Varonis 语言）
-   橙色标题 · 白色圆角卡片 · 绿勾权限矩阵 · 深色统计带 · 淡紫底 */
+/* Danfoss 权限治理平台 — 设计令牌 v2（企业治理控制台风格） */
 
 :root {
-  --brand-navy: #1f3864;
-  --ink: #1f2937;
-  --gray: #6b7280;
-  --accent: #ed9b40;          /* 橙色标题/强调 */
-  --accent-deep: #d98a2b;
-  --green: #2e9e4f;           /* 绿勾 */
-  --card-radius: 16px;
-  --card-shadow: 0 10px 30px rgba(30, 27, 75, .10);
-  --stripe: #f7f8fa;
-  --band: #1a1435;            /* 深色统计带 */
+  /* 品牌 */
+  --brand:       #b31b34;
+  --brand-hover: #961629;
+
+  /* 强调 */
+  --accent:      #e8730c;
+  --accent-soft: #fff1e6;
+
+  /* 中性色阶 */
+  --ink-900: #111827;
+  --ink-700: #374151;
+  --ink-500: #6b7280;
+  --ink-300: #d1d5db;
+  --ink-200: #e5e7eb;
+  --ink-100: #f3f4f6;
+  --ink-50:  #f9fafb;
+
+  /* 语义色 */
+  --ok:      #15803d;  --ok-bg:     #dcfce7;
+  --warn:    #b45309;  --warn-bg:   #fef3c7;
+  --danger:  #b91c1c;  --danger-bg: #fee2e2;
+  --info:    #1d4ed8;  --info-bg:   #dbeafe;
+
+  /* 权限级别色（全站统一） */
+  --role-full: #b91c1c;  --role-full-bg: #fee2e2;
+  --role-edit: #d97706;  --role-edit-bg: #fef3c7;
+  --role-read: #2563eb;  --role-read-bg: #dbeafe;
+
+  /* 表面 */
+  --surface: #ffffff;
+  --surface-sunken: #f9fafb;
+
+  /* 字体 */
+  --font: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", monospace;
+
+  /* 字号 */
+  --fs-display: 1.75rem;
+  --fs-h2: 1.25rem;
+  --fs-body: 0.875rem;
+  --fs-small: 0.75rem;
+
+  /* 间距 */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+
+  /* 圆角/阴影 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 1px 2px rgba(17,24,39,.04), 0 4px 16px rgba(17,24,39,.06);
+  --shadow-pop:  0 8px 30px rgba(17,24,39,.14);
 }
 
 body {
   margin: 0;
-  background: #f1eff8;         /* 淡紫底（参考图 3/4） */
-  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-  color: var(--ink);
+  background: var(--ink-50);
+  font-family: var(--font);
+  color: var(--ink-900);
+  font-size: var(--fs-body);
 }
 
-/* ---- 页头：居中橙色大标题 + 灰色副标题（参考图 1/2） ---- */
-.page-header { text-align: center; padding: 26px 0 6px; }
-.page-header h2 {
-  margin: 0; font-size: 30px; font-weight: 700; color: var(--accent);
-  letter-spacing: .3px;
-}
-.page-header .subtitle { margin-top: 10px; font-size: 14px; color: var(--gray); }
+/* 数字对齐 */
+.num, .stat-num { font-variant-numeric: tabular-nums; }
 
-/* ---- 白色圆角卡片 ---- */
-.el-card { border: none !important; border-radius: var(--card-radius) !important;
-           box-shadow: var(--card-shadow) !important; }
-.el-card__header { border-bottom: 1px solid #f0f0f4 !important; font-weight: 600; }
+/* ---- 页头（左对齐，右侧 slot 放主操作） ---- */
+.page-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--sp-4); margin-bottom: var(--sp-6);
+}
+.page-header .titles h2 {
+  margin: 0; font-size: var(--fs-display); font-weight: 700; color: var(--ink-900);
+}
+.page-header .titles .subtitle {
+  margin-top: var(--sp-2); font-size: var(--fs-body); color: var(--ink-500);
+}
+.page-header .actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
 
-/* ---- 统计带：深紫底 + 橙色竖条 + 大号白字（参考图 5） ---- */
-.stats-band {
-  background: linear-gradient(135deg, #1a1435 0%, #241b4d 60%, #1a1435 100%);
-  border-radius: var(--card-radius); padding: 26px 34px;
-  display: flex; gap: 18px; flex-wrap: wrap;
+/* ---- 卡片 ---- */
+.el-card {
+  border: 1px solid var(--ink-200) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-card) !important;
 }
-.stats-band .band-item {
-  flex: 1 1 200px; border-left: 4px solid var(--accent);
-  padding: 4px 0 4px 16px;
+.el-card__header {
+  border-bottom: 1px solid var(--ink-200) !important;
+  font-weight: 600; color: var(--ink-900);
 }
-.stats-band .num { font-size: 30px; font-weight: 800; color: #fff; letter-spacing: .5px; }
-.stats-band .label { font-size: 13px; color: #c9c4e8; margin-top: 4px; }
 
-/* ---- 清点卡片：图标 + 大数字 + 药丸（参考图 3） ---- */
-.inv-card { display: flex; gap: 14px; align-items: flex-start; padding: 4px 2px; }
-.inv-card .inv-icon {
-  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-  background: #eef1fd; color: var(--brand-navy); font-size: 20px; flex: none;
+/* ---- 表格（全站统一：无纵线、浅表头） ---- */
+.el-table { --el-table-border-color: var(--ink-200); }
+.el-table th.el-table__cell {
+  background: var(--ink-50); color: var(--ink-700);
+  font-weight: 600; height: 44px;
 }
-.inv-card .num { font-size: 26px; font-weight: 800; color: var(--ink); line-height: 1.1; }
-.inv-card .label { font-size: 12px; color: var(--gray); margin-top: 2px; }
-.pill {
-  display: inline-block; padding: 2px 10px; border-radius: 999px;
-  font-size: 11px; font-weight: 600; background: #e2f3e8; color: #2e9e4f;
-}
-.pill.warn { background: #fdf1e2; color: #b45309; }
-.pill.gray { background: #eef0f3; color: #6b7280; }
+.el-table td.el-table__cell { height: 40px; }
+.el-table .cell { line-height: 1.4; }
 
-/* ---- 权限矩阵（参考图 1） ---- */
+/* ---- 统计卡（仪表盘） ---- */
+.stat-card {
+  background: var(--surface); border: 1px solid var(--ink-200);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+  padding: var(--sp-5);
+}
+.stat-card .stat-label { font-size: var(--fs-small); color: var(--ink-500); }
+.stat-card .stat-num {
+  margin-top: var(--sp-1); font-size: var(--fs-num);
+  font-weight: 700; color: var(--ink-900); font-variant-numeric: tabular-nums;
+}
+.stat-card .stat-sub { margin-top: var(--sp-1); font-size: var(--fs-small); color: var(--ink-500); }
+.stat-card.accent .stat-num { color: var(--accent); }
+
+/* ---- 权限矩阵 ---- */
 .matrix-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .matrix-table th {
-  text-align: center; font-weight: 700; padding: 10px 8px; color: var(--ink);
-  border-bottom: 2px solid #e5e7eb;
+  text-align: center; font-weight: 600; padding: var(--sp-2) var(--sp-3);
+  color: var(--ink-700); background: var(--ink-50);
+  border-bottom: 2px solid var(--ink-300);
 }
-.matrix-table th.name-col { text-align: left; padding-left: 8px; }
-.matrix-table td { padding: 9px 8px; border-bottom: 1px solid #f0f0f4; }
-.matrix-table tr.stripe td { background: var(--stripe); }
+.matrix-table th.name-col { text-align: left; }
+.matrix-table td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--ink-100); height: 40px; }
+.matrix-table tr:hover td { background: var(--ink-50); }
 .matrix-table td.check-col { text-align: center; }
-.check { color: var(--green); font-weight: 800; font-size: 15px; }
-.tree-label { display: flex; align-items: center; gap: 8px; }
+.matrix-table td.name-col { text-align: left; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.dot.full { background: var(--role-full); }
+.dot.edit { background: var(--role-edit); }
+.dot.read { background: var(--role-read); }
+.tree-label { display: flex; align-items: center; gap: var(--sp-2); }
 .tree-label .ico { width: 18px; text-align: center; flex: none; }
-.indent-1 { padding-left: 30px !important; }
-.indent-2 { padding-left: 52px !important; }
-.kind-parent { color: var(--gray); }
-.kind-site .ico { color: #2e75b6; }
-.kind-group .ico { color: #d9534f; }
-.kind-user .ico { color: #ed9b40; }
+.indent-1 { padding-left: 32px !important; }
+.indent-2 { padding-left: 56px !important; }
+.kind-parent { color: var(--ink-500); font-style: italic; }
+.kind-site .ico, .kind-list .ico { color: #2563eb; }
+.kind-group .ico { color: var(--ink-700); }
+.kind-user .ico { color: var(--accent); }
 
-/* ---- 绿勾/角色标签 ---- */
-.check { color: var(--green); }
-
-/* ---- 图例（环形图旁彩点） ---- */
-.legend-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
-.legend-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.legend-row .name { flex: 1; color: var(--ink); font-size: 13px; }
-.legend-row .val { font-weight: 700; }
-
-.section-title { font-size: 15px; font-weight: 600; margin: 18px 0 8px; color: var(--ink); }
-.mono { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
-.dim { color: var(--gray); font-size: 12px; }
-.progress-pre {
-  background: #14102e; color: #b9c6f2; padding: 12px; border-radius: 10px;
-  max-height: 260px; overflow: auto; font-size: 12px;
+/* ---- 标签 ---- */
+.tag {
+  display: inline-block; height: 22px; line-height: 20px;
+  padding: 0 var(--sp-2); border-radius: var(--radius-sm);
+  font-size: var(--fs-small); font-weight: 600;
 }
+.tag.full  { color: var(--role-full); background: var(--role-full-bg); }
+.tag.edit  { color: var(--role-edit); background: var(--role-edit-bg); }
+.tag.read  { color: var(--role-read); background: var(--role-read-bg); }
+.tag.none  { color: var(--ink-500);   background: var(--ink-100); }
+.tag.sys   { color: var(--ink-500);   background: var(--ink-100); border: 1px dashed var(--ink-300); }
+.tag.unique{ color: var(--accent);    background: var(--accent-soft); }
+
+/* ---- 通用 ---- */
+.section-title {
+  font-size: var(--fs-body); font-weight: 600;
+  margin: var(--sp-4) 0 var(--sp-2); color: var(--ink-900);
+}
+.mono { font-family: var(--font-mono); font-size: var(--fs-small); word-break: break-all; }
+.dim { color: var(--ink-500); font-size: var(--fs-small); }
+.progress-pre {
+  background: var(--ink-900); color: #93c5fd; padding: var(--sp-3);
+  border-radius: var(--radius-md); max-height: 260px; overflow: auto;
+  font-size: var(--fs-small); font-family: var(--font-mono);
+}
+.page { max-width: 1600px; margin: 0 auto; }

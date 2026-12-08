@@ -3,13 +3,13 @@
     <thead>
       <tr>
         <th class="name-col">名称</th>
-        <th v-for="col in columns" :key="col.key" :style="{ width: col.width || '110px' }">
+        <th v-for="col in columns" :key="col.key" :style="{ width: col.width || '120px' }">
           {{ col.label }}
         </th>
       </tr>
     </thead>
     <tbody>
-      <tr v-for="(row, i) in rows" :key="i" :class="{ stripe: i % 2 === 1 }">
+      <tr v-for="(row, i) in rows" :key="i">
         <td class="name-col" :class="[`indent-${row.indent || 0}`, `kind-${row.kind || 'user'}`]">
           <span class="tree-label">
             <span class="ico">{{ icon(row) }}</span>
@@ -17,7 +17,7 @@
           </span>
         </td>
         <td v-for="col in columns" :key="col.key" class="check-col">
-          <span v-if="row.roles?.[col.key]" class="check">✔</span>
+          <span v-if="row.roles?.[col.key]" class="dot" :class="col.key" :title="col.label" />
         </td>
       </tr>
     </tbody>
@@ -26,17 +26,14 @@
 
 <script setup>
 defineProps({
-  /** columns: [{key,label,width?}] e.g. Full Control / Contribute / Read */
+  /** columns: [{key,label,width?}] — key 对应权限级别色（fc/edit/read） */
   columns: { type: Array, required: true },
-  /**
-   * rows: [{ label, kind: site|group|user|parent|list, indent, roles: {key:true} }]
-   */
+  /** rows: [{ label, kind: site|list|group|user|parent, indent, roles: {fc,edit,read} }] */
   rows: { type: Array, required: true },
 })
 
 const ICONS = {
-  site: '🏛', group: '👥', user: '👤', list: '🗂', parent: '↳',
-  folder: '📁', file: '📄', app: '⚙',
+  site: '◉', list: '▤', parent: '↳', group: '👥', user: '👤', app: '⚙',
 }
 function icon(row) { return ICONS[row.kind] || '👤' }
 </script>

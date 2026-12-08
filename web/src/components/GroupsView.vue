@@ -28,7 +28,7 @@
       <el-table-column label="组名" min-width="280">
         <template #default="{row}">
           {{ row.group_name }}
-          <el-tag v-if="row.is_system" size="small" type="info" style="margin-left:6px">系统组</el-tag>
+          <span v-if="row.is_system" class="tag sys" style="margin-left:6px">系统组</span>
         </template>
       </el-table-column>
       <el-table-column prop="member_count" label="成员数" width="90" />

@@ -1,7 +1,10 @@
 <template>
   <div class="page-header">
-    <h2>{{ title }}</h2>
-    <div class="subtitle">{{ subtitle }}</div>
+    <div class="titles">
+      <h2>{{ title }}</h2>
+      <div class="subtitle">{{ subtitle }}</div>
+    </div>
+    <div class="actions"><slot /></div>
   </div>
 </template>
 

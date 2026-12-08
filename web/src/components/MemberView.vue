@@ -17,7 +17,7 @@
         </el-table-column>
         <el-table-column prop="root_path" label="位置" min-width="360" class="mono" />
         <el-table-column label="角色" width="120">
-          <template #default="{row}"><el-tag size="small" :type="roleTagType(row.roles)">{{ row.roles }}</el-tag></template>
+          <template #default="{row}"><RoleTag :role="row.roles" /></template>
         </el-table-column>
       </el-table>
 
@@ -27,8 +27,8 @@
         <el-table-column prop="group_id" label="组 ID" width="90" />
         <el-table-column label="备注" width="120">
           <template #default="{row}">
-            <el-tag v-if="row.is_system" size="small" type="info">系统组</el-tag>
-            <el-tag v-else size="small" type="warning">可移除</el-tag>
+            <span v-if="row.is_system" class="tag sys">系统组</span>
+            <span v-else class="tag edit">可移除</span>
           </template>
         </el-table-column>
       </el-table>
@@ -42,10 +42,10 @@
         </el-table-column>
         <el-table-column label="身份" width="160">
           <template #default="{row}">
-            <el-tag v-if="row.is_recipient" size="small" :type="row.multi_recipient ? 'warning' : 'danger'">
+            <span class="tag" :class="row.multi_recipient ? 'edit' : 'full'">
               收件人{{ row.multi_recipient ? '(多人)' : '(唯一)' }}
-            </el-tag>
-            <el-tag v-if="row.is_owner" size="small">创建者</el-tag>
+            </span>
+            <span v-if="row.is_owner" class="tag none">创建者</span>
           </template>
         </el-table-column>
         <el-table-column prop="web_url" label="链接" min-width="200" class="mono" />
@@ -82,7 +82,8 @@
 import { ref, watch } from 'vue'
 import { selectedSite, siteParam } from '../siteState'
 import { ElMessage } from 'element-plus'
-import { api, roleTagType } from '../api'
+import { api } from '../api'
+import RoleTag from './RoleTag.vue'
 import PageHeader from './PageHeader.vue'
 
 const props = defineProps({ initialEmail: { type: String, default: '' } })

@@ -238,7 +238,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             top_scopes = [
                 dict(row) for row in conn.execute(
                     "SELECT scope_type, root_path, inheriting_count "
-                    "FROM permission_scopes ORDER BY inheriting_count DESC LIMIT 10"
+                    "FROM permission_scopes ORDER BY inheriting_count DESC LIMIT 5"
                 ).fetchall()
             ]
         finally:

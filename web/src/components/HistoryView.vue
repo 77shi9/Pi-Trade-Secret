@@ -25,9 +25,7 @@
         <el-table-column prop="run_id" label="运行 ID" min-width="190" class="mono" />
         <el-table-column label="状态" width="90">
           <template #default="{row}">
-            <el-tag size="small" :type="row.status === 'success' ? 'success' : row.status === 'running' ? 'primary' : 'danger'">
-              {{ row.status }}
-            </el-tag>
+            <StatusTag :status="row.status" />
           </template>
         </el-table-column>
         <el-table-column label="对象" width="90"><template #default="{row}">{{ row.objects ?? '—' }}</template></el-table-column>
@@ -61,6 +59,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '../api'
+import StatusTag from './StatusTag.vue'
 import PageHeader from './PageHeader.vue'
 
 const runs = ref([])
