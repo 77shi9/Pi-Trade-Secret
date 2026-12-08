@@ -33,6 +33,23 @@ git push
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 35 回复"` → `git push`）
 
-python probes\permission_write_probe.py https://danfoss.sharepoint.com/sites/TradeSecret
-usage: permission_write_probe.py [-h] [--drive DRIVE] [--rel REL] [--email EMAIL] [--json-out JSON_OUT] [--verbose]
-permission_write_probe.py: error: unrecognized arguments: https://danfoss.sharepoint.com/sites/TradeSecret
+
+
+
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python probes\permission_write_probe.py https://danfoss.sharepoint.com/sites/TradeSecret
+2026-12-08 11:17:09,172 INFO    [AUTH] Loading token cache: C:\Python_Projects\Pi\Pi-Trade-Secret\.cache\msal_cache.bin
+2026-12-08 11:17:09,682 INFO    [AUTH] Attempting silent authentication (scopes=['Sites.Read.All'])...
+2026-12-08 11:17:09,691 INFO    [AUTH] Token acquired (audience=00000003-0000-0000-c000-000000000000, user=yong.hu@danfoss.com).
+2026-12-08 11:17:10,867 INFO    [PASS] W0 | id=01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J
+2026-12-08 11:17:11,844 INFO    [PASS] W1 | permission id: aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t
+2026-12-08 11:17:12,736 INFO    [PASS] W2 | permission aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t found
+2026-12-08 11:17:13,461 INFO    [PASS] W3 | 授权已回收
+
+======================================================================
+W0  PASS   解析测试文件 Graph id
+W1  PASS   POST /invite 创建只读授权
+W2  PASS   确认授权已存在（读回验证）
+W3  PASS   DELETE 回收授权（恢复原状）
+======================================================================
+判读: ✅ Graph 写路径可用（invite/patch/delete 均可自动化）
+结果已写入 C:\Python_Projects\Pi\Pi-Trade-Secret\results\permission_write_probe_results.json

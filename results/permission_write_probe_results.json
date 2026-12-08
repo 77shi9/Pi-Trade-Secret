@@ -1,0 +1,46 @@
+{
+  "generated_at": "2026-12-08T03:17:13+00:00",
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "verdict": "✅ Graph 写路径可用（invite/patch/delete 均可自动化）"
+  },
+  "results": [
+    {
+      "test": "W0",
+      "title": "解析测试文件 Graph id",
+      "ok": true,
+      "status": 200,
+      "url": "https://graph.microsoft.com/v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/root:/Confidential/Test_Permission.docx?$select=id,name",
+      "excerpt": "{\"@odata.context\": \"https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)/$entity\", \"@odata.etag\": \"\\\"{2AF34D7C-0D22-4E38-8CC4-50817A01CB89},16\\\"\", \"id\": \"01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J\", \"name\": \"Test_Permission.docx\"}",
+      "notes": "id=01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J"
+    },
+    {
+      "test": "W1",
+      "title": "POST /invite 创建只读授权",
+      "ok": true,
+      "status": 200,
+      "url": "https://graph.microsoft.com/v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/items/01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J/invite",
+      "excerpt": "{\"@odata.context\": \"https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.permission)\", \"value\": [{\"id\": \"aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t\", \"roles\": [\"read\"], \"grantedToV2\": {\"user\": {\"@odata.type\": \"#microsoft.graph.sharePointIdentity\", \"displayName\": \"Guifang Xu\", \"email\": \"xuguifang@danfoss.com\", \"id\": \"fd8554d2-4619-4f66-bf2a-27c2f8fb2204\"}}, \"grantedTo\": {",
+      "notes": "permission id: aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t"
+    },
+    {
+      "test": "W2",
+      "title": "确认授权已存在（读回验证）",
+      "ok": true,
+      "status": 200,
+      "url": "https://graph.microsoft.com/v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/items/01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J/permissions",
+      "excerpt": "{\"@odata.context\": \"https://graph.microsoft.com/v1.0/$metadata#drives('b%21uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL')/items('01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J')/permissions\", \"value\": [{\"id\": \"VHJhZGUgU2VjcmV0IE93bmVycw\", \"roles\": [\"owner\"], \"shareId\": \"VHJhZGUgU2VjcmV0IE93bmVycw\", \"grantedToV2\": {\"siteGroup\": {\"displayName\": \"Trade Secret Owners\", \"id\": \"3\", \"loginName\": ",
+      "notes": "permission aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t found"
+    },
+    {
+      "test": "W3",
+      "title": "DELETE 回收授权（恢复原状）",
+      "ok": true,
+      "status": 200,
+      "url": "https://graph.microsoft.com/v1.0/drives/b!uYewc-mCeEq2cYTW8Jf-C3OPuFn8BJZHuhB9oAlV2B3nkdRmGpYDQb8G-fo1H2bL/items/01S4KOHXL4JXZSUIQNHBHIZRCQQF5ADS4J/permissions/aTowIy5mfG1lbWJlcnNoaXB8eHVndWlmYW5nQGRhbmZvc3MuY29t",
+      "excerpt": "",
+      "notes": "授权已回收"
+    }
+  ]
+}
