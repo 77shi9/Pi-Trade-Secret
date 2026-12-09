@@ -1,13 +1,26 @@
 <template>
-  <AppShell>
-    <router-view v-slot="{ Component }">
-      <keep-alive :max="12">
-        <component :is="Component" />
-      </keep-alive>
-    </router-view>
-  </AppShell>
+  <el-config-provider :locale="currentLocale">
+    <router-view />
+    <ReDialog />
+  </el-config-provider>
 </template>
 
-<script setup>
-import AppShell from './layouts/AppShell.vue'
+<script lang="ts">
+import { defineComponent } from "vue";
+import { ElConfigProvider } from "element-plus";
+import { ReDialog } from "@/components/ReDialog";
+import zhCn from "element-plus/es/locale/lang/zh-cn";
+
+export default defineComponent({
+  name: "app",
+  components: {
+    [ElConfigProvider.name]: ElConfigProvider,
+    ReDialog
+  },
+  computed: {
+    currentLocale() {
+      return zhCn;
+    }
+  }
+});
 </script>

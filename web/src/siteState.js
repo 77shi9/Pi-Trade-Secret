@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-/** Globally selected site ('' = all sites). Populated by App.vue. */
+/** Globally selected site ('' = all sites). Populated by the topbar site selector. */
 export const selectedSite = ref('')
 
 /** Query-string fragment for fetch calls: '?site=...' or ''. */
