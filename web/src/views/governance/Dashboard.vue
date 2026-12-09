@@ -2,9 +2,7 @@
   <div>
     <PageHeader title="仪表盘" subtitle="站点权限底账、例外权限与扫描运行状态" />
 
-    <div class="dim" style="margin-top:-14px;margin-bottom:16px">
-      留空 URL = 重新扫描当前站点；填写新站点 URL = 添加新站点（数据自动按站点隔离）
-    </div>
+
 
     <!-- 统计卡 -->
     <div class="stats-row" v-if="overview">

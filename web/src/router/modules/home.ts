@@ -6,67 +6,67 @@ const children = [
     path: "/dashboard",
     name: "Dashboard",
     component: () => import("@/views/governance/Dashboard.vue"),
-    meta: { title: "仪表盘", icon: "ep/data-board", showLink: true }
+    meta: { title: "仪表盘", icon: "ri/dashboard-line", showLink: true }
   },
   {
     path: "/members",
     name: "Members",
     component: () => import("@/views/governance/Members.vue"),
-    meta: { title: "成员目录", icon: "ep/user-filled", showLink: true }
+    meta: { title: "成员目录", icon: "ri/user-3-line", showLink: true }
   },
   {
     path: "/member",
     name: "MemberGrants",
     component: () => import("@/views/governance/MemberGrants.vue"),
-    meta: { title: "成员权限查询", icon: "ep/user", showLink: false }
+    meta: { title: "成员权限查询", icon: "ri/user-line", showLink: false }
   },
   {
     path: "/groups",
     name: "Groups",
     component: () => import("@/views/governance/Groups.vue"),
-    meta: { title: "组成员", icon: "ep/collection", showLink: true }
+    meta: { title: "组成员", icon: "ri/team-line", showLink: true }
   },
   {
     path: "/files",
     name: "FileMatrix",
     component: () => import("@/views/governance/FileMatrix.vue"),
-    meta: { title: "文件访问查询", icon: "ep/document", showLink: true }
+    meta: { title: "文件访问查询", icon: "ri/file-list-line", showLink: true }
   },
   {
     path: "/diff",
     name: "Diff",
     component: () => import("@/views/governance/Diff.vue"),
-    meta: { title: "变化对比", icon: "ep/switch", showLink: false }
+    meta: { title: "变化对比", icon: "ri/arrow-left-right-line", showLink: false }
   },
   {
     path: "/snapshots",
     name: "Snapshots",
     component: () => import("@/views/governance/Snapshots.vue"),
-    meta: { title: "快照管理", icon: "ep/clock", showLink: true }
+    meta: { title: "快照管理", icon: "ri/time-line", showLink: true }
   },
   {
     path: "/timeline",
     name: "Timeline",
     component: () => import("@/views/governance/Timeline.vue"),
-    meta: { title: "时间线", icon: "ep/histogram", showLink: true }
+    meta: { title: "时间线", icon: "ri/line-chart-line", showLink: true }
   },
   {
     path: "/history",
     name: "History",
     component: () => import("@/views/governance/History.vue"),
-    meta: { title: "历史记录", icon: "ep/tickets", showLink: true }
+    meta: { title: "历史记录", icon: "ri/file-text-line", showLink: true }
   },
   {
     path: "/audit",
     name: "Audit",
     component: () => import("@/views/governance/Audit.vue"),
-    meta: { title: "审计日志", icon: "ep/notebook", showLink: true }
+    meta: { title: "审计日志", icon: "ri/book-2-line", showLink: true }
   },
   {
     path: "/console",
     name: "Console",
     component: () => import("@/views/governance/Console.vue"),
-    meta: { title: "治理操作台", icon: "ep/setting", showLink: true }
+    meta: { title: "治理操作台", icon: "ri/settings-line", showLink: true }
   }
 ];
 
@@ -76,7 +76,7 @@ export default {
   component: Layout,
   redirect: "/dashboard",
   meta: {
-    icon: "ep/home-filled",
+    icon: "ri/home-4-line",
     title: "权限治理",
     rank: 0
   },
