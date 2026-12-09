@@ -1,0 +1,135 @@
+/* Danfoss Governance — Modern Enterprise Design System */
+:root {
+  /* 品牌色 */
+  --gov-primary: #1e3a5f;     /* 深海军蓝：导航/标题/品牌 */
+  --gov-accent: #00bfa5;      /* 青绿：成功/正常状态 */
+  --gov-warning: #ff9800;     /* 橙：风险提示/权限异常 */
+  --gov-danger: #e53935;      /* 红：危险操作/高密级 */
+  --gov-info: #2196f3;        /* 蓝：信息/普通操作 */
+
+  /* 语义化文本/背景 */
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #9ca3af;
+  --bg-card: #ffffff;
+  --bg-page: #f5f6f8;
+  --bg-card-hover: #f0f4f8;
+
+  /* 字号阶梯（基础 15px，比之前 14px 大） */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 15px;
+  --fs-md: 17px;
+  --fs-lg: 20px;
+  --fs-xl: 24px;
+  --fs-2xl: 32px;
+
+  /* 间距 */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+
+  /* 阴影 */
+  --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
+  --shadow-card-hover: 0 2px 8px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.06);
+  --shadow-pop: 0 8px 30px rgba(0,0,0,.14);
+
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: var(--fs-base);
+  color: var(--text-primary);
+  background: var(--bg-page);
+}
+
+/* ---- 页面通用 ---- */
+.page-view { max-width: 1400px; margin: 0 auto; }
+
+/* ---- 页头 ---- */
+.page-header { margin-bottom: var(--sp-6); }
+.page-header h2 {
+  margin: 0; font-size: var(--fs-xl); font-weight: 800;
+  color: var(--gov-primary); letter-spacing: -.3px;
+}
+.page-header .subtitle {
+  margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--text-secondary);
+  max-width: 700px; line-height: 1.5;
+}
+
+/* ---- KPI 统计卡（全站通用） ---- */
+.kpi-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-4); margin-bottom: var(--sp-6);
+}
+.kpi-card {
+  display: flex; gap: 14px; align-items: center;
+  background: var(--bg-card); border: 1px solid #e5e7eb;
+  border-radius: var(--radius-md); padding: 18px 22px;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow .2s;
+}
+.kpi-card:hover { box-shadow: var(--shadow-card-hover); }
+.kpi-card .kpi-icon { font-size: 30px; flex: none; }
+.kpi-card .kpi-num {
+  font-size: var(--fs-2xl); font-weight: 800; color: var(--text-primary);
+  font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.kpi-card .kpi-label { font-size: var(--fs-xs); color: var(--text-tertiary); margin-top: 4px; }
+.kpi-card.warn .kpi-num { color: var(--gov-warning); }
+.kpi-card.danger .kpi-num { color: var(--gov-danger); }
+
+/* ---- 表格（全站统一，增大字号） ---- */
+.el-table { font-size: var(--fs-sm); }
+.el-table th { font-weight: 700; color: var(--text-secondary); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .3px; }
+.el-table .el-table__row:hover > td { background: var(--bg-card-hover) !important; }
+
+/* ---- 权限级别色点 ---- */
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.dot.full { background: var(--gov-danger); }
+.dot.edit { background: var(--gov-warning); }
+.dot.read { background: var(--gov-info); }
+
+/* ---- 状态标签 ---- */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 10px; border-radius: 6px;
+  font-size: var(--fs-xs); font-weight: 600; white-space: nowrap;
+}
+.tag.full  { color: #991b1b; background: #fee2e2; }
+.tag.edit  { color: #92400e; background: #fef3c7; }
+.tag.read  { color: #1e40af; background: #dbeafe; }
+.tag.none  { color: #6b7280; background: #f3f4f6; }
+.tag.sys   { color: #6b7280; background: #f3f4f6; border: 1px dashed #d1d5db; }
+.tag.unique{ color: #9a3412; background: #ffedd5; }
+
+/* ---- 通用工具类 ---- */
+.mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: var(--fs-sm); }
+.dim { color: var(--text-tertiary); font-size: var(--fs-xs); }
+.section-title {
+  font-size: var(--fs-md); font-weight: 700; color: var(--gov-primary);
+  margin: var(--sp-6) 0 var(--sp-3);
+  display: flex; align-items: center; gap: var(--sp-2);
+}
+.section-title::before {
+  content: ""; display: block; width: 4px; height: 20px;
+  background: var(--gov-accent); border-radius: 2px;
+}
+
+/* ---- 空状态 ---- */
+.empty-state {
+  text-align: center; padding: var(--sp-10);
+  color: var(--text-tertiary); font-size: var(--fs-base);
+}
+.empty-state .empty-icon { font-size: 48px; margin-bottom: var(--sp-3); opacity: .5; }
+
+/* ---- 进度日志 ---- */
+.progress-log {
+  background: #1a1a2e; color: #a5d4ff; padding: var(--sp-4);
+  border-radius: var(--radius-md); max-height: 260px; overflow: auto;
+  font-size: var(--fs-xs); font-family: "JetBrains Mono", Consolas, monospace;
+  line-height: 1.6; border: 1px solid #2d2d44;
+}
