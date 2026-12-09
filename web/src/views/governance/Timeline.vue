@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import { onSiteChanged } from '@/siteState'
 import { onMounted, ref, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
@@ -59,7 +60,7 @@ function render(runs) {
 
 function onResize() { instance?.resize() }
 
-onMounted(async () => {
+async function load() {
   let data
   try { data = await api('/api/timeline') }
   catch (e) { ElMessage.error(String(e)); return }
@@ -67,9 +68,12 @@ onMounted(async () => {
   await nextTick()
   render(data.runs)
   window.addEventListener('resize', onResize)
-})
+}
+onMounted(load)
 onUnmounted(() => {
   window.removeEventListener('resize', onResize)
   instance?.dispose()
 })
+
+onSiteChanged(() => load())
 </script>

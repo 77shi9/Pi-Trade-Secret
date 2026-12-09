@@ -66,6 +66,7 @@
 </template>
 
 <script setup>
+import { onSiteChanged } from '@/siteState'
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
@@ -122,6 +123,9 @@ async function remove(row) {
 }
 
 onMounted(load)
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof load === 'function') load() })
 </script>
 
 <style scoped>

@@ -53,6 +53,7 @@
 </template>
 
 <script setup>
+import { onSiteChanged } from '@/siteState'
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
@@ -93,4 +94,10 @@ async function run() {
     result.value = await api(`/api/snapshots/diff?${q}`)
   } finally { loading.value = false }
 }
+
+// 站点切换时刷新快照列表
+onSiteChanged(async () => {
+  try { snapshots.value = (await api('/api/snapshots')).snapshots }
+  catch (e) { ElMessage.error(String(e)) }
+})
 </script>

@@ -42,6 +42,7 @@
 </template>
 
 <script setup>
+import { onSiteChanged } from '@/siteState'
 import { onMounted, ref } from 'vue'
 import { api, fmt } from '@/api/governance'
 
@@ -52,4 +53,7 @@ async function load() {
   catch (e) { ElMessage.error(String(e)) }
 }
 onMounted(load)
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof load === 'function') load() })
 </script>

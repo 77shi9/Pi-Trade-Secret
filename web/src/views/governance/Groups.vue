@@ -38,7 +38,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { selectedSite, siteParam } from '@/siteState'
+import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
@@ -70,4 +70,7 @@ const filtered = computed(() => {
     return tokens.every(tk => haystacks.some(h => h.includes(tk)))
   })
 })
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof load === 'function') load() })
 </script>

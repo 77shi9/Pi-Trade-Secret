@@ -80,7 +80,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { selectedSite, siteParam } from '@/siteState'
+import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
 import RoleTag from '@/components/governance/RoleTag.vue'
@@ -119,4 +119,7 @@ async function makePlan() {
   try { plan.value = await api('/api/plans', { method: 'POST', body: JSON.stringify({ email: email.value }) }) }
   finally { planning.value = false }
 }
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof search === 'function') search() })
 </script>

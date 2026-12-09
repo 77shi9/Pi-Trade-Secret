@@ -103,7 +103,7 @@ import { onMounted, ref, computed, onUnmounted, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
-import { selectedSite } from '@/siteState'
+import { selectedSite, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import StatusTag from '@/components/governance/StatusTag.vue'
 
@@ -232,6 +232,9 @@ onUnmounted(() => {
   charts.forEach(c => c.dispose())
 })
 let timer = null
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof load === 'function') load() })
 </script>
 
 <style scoped>

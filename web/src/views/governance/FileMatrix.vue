@@ -52,7 +52,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
-import { siteParam } from '@/siteState'
+import { siteParam, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PermissionMatrix from '@/components/governance/PermissionMatrix.vue'
 
@@ -131,4 +131,7 @@ async function viewAccess(row) {
     access.value = await api(`/api/files/access?key=${encodeURIComponent(row.object_key)}`)
   } catch (e) { ElMessage.error(String(e)) }
 }
+
+// 站点切换时重新加载
+onSiteChanged(() => { if (typeof search === 'function') search() })
 </script>

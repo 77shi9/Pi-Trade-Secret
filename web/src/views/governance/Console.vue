@@ -63,6 +63,7 @@
 </template>
 
 <script setup>
+import { onSiteChanged } from '@/siteState'
 import { ref } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
@@ -118,4 +119,7 @@ async function doVerify() {
   } catch (e) { ElMessage.error(String(e)) }
   finally { verifying.value = false }
 }
+
+// 站点切换时清空当前方案（避免跨站点误操作）
+onSiteChanged(() => { plan.value = null; applySummary.value = null; verifyResult.value = null })
 </script>

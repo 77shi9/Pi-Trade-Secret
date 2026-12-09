@@ -1,14 +1,17 @@
 import { ref } from 'vue'
 
-/** Globally selected site ('' = all sites). Populated by the topbar site selector. */
-export const selectedSite = ref('')
+/** Globally selected site id. null = not chosen yet (pages should wait).
+ *  Populated by the topbar SiteSelector; changes broadcast via
+ *  window 'site-changed' CustomEvent. */
+export const selectedSite = ref(null)
 
-/** Query-string fragment for fetch calls: '?site=...' or ''. */
-export function siteQuery() {
-  return selectedSite.value ? `site=${encodeURIComponent(selectedSite.value)}` : ''
-}
-
-/** Params object for fetch calls. */
+/** Query params for fetch calls; empty until a site is chosen. */
 export function siteParam() {
   return selectedSite.value ? { site: selectedSite.value } : {}
+}
+
+export function onSiteChanged(handler) {
+  const fn = (e) => handler(e.detail)
+  window.addEventListener('site-changed', fn)
+  return () => window.removeEventListener('site-changed', fn)
 }
