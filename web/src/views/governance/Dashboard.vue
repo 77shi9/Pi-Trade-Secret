@@ -1,12 +1,6 @@
 <template>
   <div class="page-view">
-    <PageHeader title="仪表盘" subtitle="站点权限底账、例外权限健康度与扫描运行概览。数字代表整个治理面的现状。">
-      <template #actions>
-        <el-button type="primary" :loading="starting" @click="startScan">
-          {{ overview?.scan_running ? '扫描进行中…' : '▶ 启动扫描' }}
-        </el-button>
-      </template>
-    </PageHeader>
+    <PageHeader title="仪表盘" subtitle="站点权限底账、例外权限健康度与扫描运行概览。数字代表整个治理面的现状。" />
 
     <!-- KPI 统计行 -->
     <div class="kpi-row" v-if="overview">
@@ -88,6 +82,9 @@
             <el-input v-model="newSite" placeholder="新站点 URL（可选）https://x.sharepoint.com/sites/Name"
                       style="width:340px" clearable />
             <el-button size="default" @click="load">刷新</el-button>
+            <el-button size="default" type="primary" :loading="starting" @click="startScan">
+              {{ overview?.scan_running ? '扫描进行中…' : '▶ 启动扫描' }}
+            </el-button>
           </div>
         </div>
       </template>
