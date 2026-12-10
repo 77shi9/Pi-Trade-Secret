@@ -48,20 +48,6 @@
       </div>
     </div>
 
-    <!-- 扫描控制条（KPI 下方，始终可见，不需要滚动） -->
-    <el-card shadow="never" style="margin-bottom:16px" v-if="overview">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <el-input v-model="newSite" placeholder="新站点 URL（可选）https://x.sharepoint.com/sites/Name"
-                  style="width:360px" clearable />
-        <el-button type="primary" :loading="starting" @click="startScan">
-          {{ overview?.scan_running ? '⏳ 扫描进行中…' : '▶ 启动扫描' }}
-        </el-button>
-        <span style="font-size:12px;color:var(--text-tertiary)">
-          留空 = 重新扫描当前站点 | 填写 URL = 添加新站点（数据自动按站点隔离）
-        </span>
-      </div>
-    </el-card>
-
     <!-- 图表行 -->
     <div class="chart-row" v-if="overview">
       <el-card shadow="never" class="chart-card">
@@ -92,7 +78,14 @@
       <template #header>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
           <span style="font-weight:700;font-size:16px">📋 扫描记录</span>
-          <el-button size="default" @click="load">刷新</el-button>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <el-input v-model="newSite" placeholder="新站点 URL（可选）"
+                      style="width:300px" size="default" clearable />
+            <el-button size="default" @click="load">刷新</el-button>
+            <el-button size="default" type="primary" :loading="starting" @click="startScan">
+              {{ overview?.scan_running ? '⏳ 扫描中' : '▶ 启动扫描' }}
+            </el-button>
+          </div>
         </div>
       </template>
       <el-table :data="scans" size="default" :stripe="true">
