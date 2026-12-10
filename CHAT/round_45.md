@@ -46,3 +46,4 @@ python -m server     # 根目录 + Ctrl+F5
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 45 回复"` → `git push`）
 
+1.仪表盘页面，扫描记录部分，启动扫描没了？
