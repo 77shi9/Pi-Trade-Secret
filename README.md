@@ -1,5 +1,11 @@
 # s3scope — SharePoint Permission Scope Governance
 
+> **Base Fullstack（基础全栈版本，2026-12-09 定版，tag: `base-fullstack`）**
+> 后端治理引擎 + FastAPI 服务层 + 现代化前端（pure-admin 底座、11 页面、
+> 设计系统 v2、全局站点选择器）三者齐备的首个完整全栈版本。
+> 回滚锚点：`git checkout base-fullstack`。详见 RELEASE_LOG.txt。
+
+
 > **Base 3.0（2026-12-05 定版，tag: base-3.0）**
 > 在 Base 1.0 基础上新增大规模生产能力，全部经 BPHE 工程站点（202,881 对象）生产验证：
 > ① 大规模扫描：20 万文件 14.6 分钟 / 317 请求（传统模型需 20 万+ 次）
