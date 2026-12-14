@@ -65,3 +65,4 @@ python -m server      # Ctrl+F5
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 47 回复"` → `git push`）
+![alt text](image.png)这是结果，实现新建保护区域，实现扫描，但是允许的白名单在哪里？具体白名单的成员，组没有相关界面和入口，也无法增删改查
