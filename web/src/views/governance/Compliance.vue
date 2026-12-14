@@ -55,70 +55,7 @@
           </div>
         </div>
       </template>
-      <el-table :data="zones" size="default" stripe @expand-change="onExpand">
-        <el-table-column type="expand">
-          <template #default="{row}">
-            <div style="padding:8px 24px">
-              <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-                <span style="font-weight:700">允许名单（{{ row._entries.length || row.allowlist_count }} 项）</span>
-                <el-select v-model="row._newKey" filterable remote clearable allow-create
-                           default-first-option :remote-method="q => searchCandidates(row, q)"
-                           :loading="row._searching" style="width:300px"
-                           placeholder="搜索底账成员/组，或直接输入邮箱"
-                           @visible-change="v => v && searchCandidates(row, '')">
-                  <el-option v-for="c in row._candidates" :key="c.principal_key"
-                             :label="`${c.display_name || c.email || c.principal_key}（${c.principal_type === 'user' ? '成员' : '组'}）`"
-                             :value="c.principal_key">
-                    <span>{{ c.display_name || c.email || c.principal_key }}</span>
-                    <el-tag size="small" style="margin-left:8px">{{ c.principal_type === 'user' ? '成员' : '组' }}</el-tag>
-                    <span v-if="c.email" class="dim" style="margin-left:6px;font-size:12px">{{ c.email }}</span>
-                    <span v-if="c.summary" class="dim" style="margin-left:6px;font-size:12px">{{ c.summary }}</span>
-                  </el-option>
-                </el-select>
-                <el-select v-model="row._newRole" size="default" style="width:130px"
-                           placeholder="权限上限">
-                  <el-option label="区域默认" value="" />
-                  <el-option label="read" value="read" />
-                  <el-option label="write" value="write" />
-                  <el-option label="owner" value="owner" />
-                </el-select>
-                <el-button type="primary" @click="addEntry(row)">加入名单</el-button>
-                <el-button @click="importCurrent(row)" :loading="row._importing">从当前权限导入</el-button>
-              </div>
-              <el-table :data="row._entries" size="small" border v-loading="row._loadingEntries">
-                <el-table-column prop="principal_type" label="类型" width="90">
-                  <template #default="{r2}">
-                    <el-tag size="small" :type="r2.principal_type === 'user' ? 'primary' : 'success'">
-                      {{ { user: '成员', spgroup: '站点组', m365group: 'M365组' }[r2.principal_type] || r2.principal_type }}
-                    </el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="principal_key" label="主体" min-width="240" class="mono" />
-                <el-table-column label="权限上限" width="140">
-                  <template #default="{r2}">
-                    <el-select :model-value="r2.max_role || ''" size="small" style="width:110px"
-                               @change="v => setCeiling(row, r2, v)">
-                      <el-option label="区域默认" value="" />
-                      <el-option label="read" value="read" />
-                      <el-option label="write" value="write" />
-                      <el-option label="owner" value="owner" />
-                    </el-select>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="note" label="备注" min-width="150" />
-                <el-table-column label="" width="70">
-                  <template #default="{r2}">
-                    <el-button size="small" text type="danger"
-                               @click="removeEntry(row, r2)">移除</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <el-empty v-if="!row._loadingEntries && !row._entries.length"
-                        description="名单为空 —— 可从右侧搜索选择，或一键导入当前权限"
-                        :image-size="40" />
-            </div>
-          </template>
-        </el-table-column>
+      <el-table :data="zones" size="default" stripe>
         <el-table-column prop="name" label="区域" min-width="150">
           <template #default="{row}">
             <span style="font-weight:600">{{ row.name }}</span>
@@ -140,6 +77,14 @@
           </template>
         </el-table-column>
         <el-table-column prop="max_role" label="权限上限" width="90" />
+        <el-table-column label="允许名单" width="110" align="center">
+          <template #default="{row}">
+            <el-tag v-if="!row.allowlist_count" size="small" type="warning">未配置</el-tag>
+            <span v-else style="font-weight:700;font-variant-numeric:tabular-nums">
+              👥 {{ row.allowlist_count }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="开放违规" width="110" align="center">
           <template #default="{row}">
             <el-badge :value="row.open_findings" :type="row.open_severe ? 'danger' : 'info'"
@@ -154,8 +99,11 @@
             <el-tag v-if="row.last_check_mode === 'live'" size="small" style="margin-left:4px">实时</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{row}">
+            <el-button size="small" type="primary" plain @click="openAllowlist(row)">
+              👥 名单（{{ row.allowlist_count }}）
+            </el-button>
             <el-button size="small" type="primary" :loading="row._checking"
                        @click="checkZone(row, 'baseline')">核查</el-button>
             <el-button size="small" :loading="row._liveChecking"
@@ -173,6 +121,70 @@
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 允许名单管理 -->
+    <el-dialog v-model="allowDialog" :title="`👥 允许名单 —— ${allowZone?.name || ''}`" width="820px">
+      <div class="dim" style="font-size:13px;margin-bottom:10px">
+        <span class="mono">{{ allowZone?.folder_path }}</span>
+        <el-tag size="small" style="margin-left:10px">链接政策：{{ { none: '禁止', people: '指定人', any: '宽松' }[allowZone?.link_policy] }}</el-tag>
+        <el-tag size="small" style="margin-left:6px">权限上限：{{ allowZone?.max_role }}</el-tag>
+      </div>
+      <el-alert v-if="!allowEntries.length" type="warning" :closable="false" style="margin-bottom:12px"
+                title="名单为空 —— 建议先点「从当前权限导入」冻结现状为初始名单，之后只盯增量偏离" />
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <el-select v-model="allowKey" filterable remote clearable allow-create
+                   default-first-option :remote-method="searchCandidates"
+                   :loading="allowSearching" style="width:330px"
+                   placeholder="搜索底账成员/组，或直接输入邮箱"
+                   @visible-change="v => v && searchCandidates('')">
+          <el-option v-for="c in allowCandidates" :key="c.principal_key"
+                     :label="`${c.display_name || c.email || c.principal_key}（${c.principal_type === 'user' ? '成员' : '组'}）`"
+                     :value="c.principal_key">
+            <span>{{ c.display_name || c.email || c.principal_key }}</span>
+            <el-tag size="small" style="margin-left:8px">{{ c.principal_type === 'user' ? '成员' : '组' }}</el-tag>
+            <span v-if="c.email" class="dim" style="margin-left:6px;font-size:12px">{{ c.email }}</span>
+            <span v-if="c.summary" class="dim" style="margin-left:6px;font-size:12px">{{ c.summary }}</span>
+          </el-option>
+        </el-select>
+        <el-select v-model="allowRole" style="width:130px" placeholder="权限上限">
+          <el-option label="区域默认" value="" />
+          <el-option label="read" value="read" />
+          <el-option label="write" value="write" />
+          <el-option label="owner" value="owner" />
+        </el-select>
+        <el-button type="primary" @click="addEntry">加入名单</el-button>
+        <el-button @click="importCurrent" :loading="allowImporting">从当前权限导入</el-button>
+      </div>
+      <el-table :data="allowEntries" size="default" border v-loading="allowLoading">
+        <el-table-column prop="principal_type" label="类型" width="100">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.principal_type === 'user' ? 'primary' : 'success'">
+              {{ { user: '成员', spgroup: '站点组', m365group: 'M365组' }[row.principal_type] || row.principal_type }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="principal_key" label="主体" min-width="230" class="mono" />
+        <el-table-column label="权限上限" width="150">
+          <template #default="{row}">
+            <el-select :model-value="row.max_role || ''" size="small" style="width:120px"
+                       @change="v => setCeiling(row, v)">
+              <el-option label="区域默认" value="" />
+              <el-option label="read" value="read" />
+              <el-option label="write" value="write" />
+              <el-option label="owner" value="owner" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column prop="note" label="备注" min-width="150" />
+        <el-table-column label="" width="80">
+          <template #default="{row}">
+            <el-button size="small" text type="danger" @click="removeEntry(row)">移除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!allowLoading && !allowEntries.length"
+                description="名单为空" :image-size="50" />
+    </el-dialog>
 
     <!-- 违规清单 -->
     <el-card shadow="never" style="margin-top:16px">
@@ -356,6 +368,17 @@ const form = ref({ name: '', folder_path: '', link_policy: 'people', max_role: '
 const severeCount = computed(() =>
   (summary.value?.by_severity?.critical || 0) + (summary.value?.by_severity?.high || 0))
 
+// —— 允许名单对话框状态 ——
+const allowDialog = ref(false)
+const allowZone = ref(null)
+const allowEntries = ref([])
+const allowCandidates = ref([])
+const allowKey = ref('')
+const allowRole = ref('')
+const allowLoading = ref(false)
+const allowSearching = ref(false)
+const allowImporting = ref(false)
+
 const SEV = {
   critical: { label: '严重', type: 'danger' },
   high: { label: '高危', type: 'warning' },
@@ -409,34 +432,31 @@ function load() { loadSummary(); loadZones(); loadFindings() }
 async function loadZones() {
   try {
     const data = await api(`/api/zones${siteQuery()}`)
-    zones.value = data.zones.map(z => ({ ...z, _entries: [], _candidates: [],
-                                        _newKey: '', _newRole: '' }))
+    zones.value = data.zones
   } catch (e) { ElMessage.error(String(e)) }
 }
 
-async function onExpand(row, expandedRows) {
-  if (!expandedRows.includes(row)) return
-  await ensureEntries(row)
-  if (!row._candidates.length) await searchCandidates(row, '')
-}
-
-async function ensureEntries(row) {
-  if (row._entries.length) return
-  row._loadingEntries = true
+async function openAllowlist(row) {
+  allowZone.value = row
+  allowKey.value = ''; allowRole.value = ''
+  allowDialog.value = true
+  allowLoading.value = true
   try {
     const data = await api(`/api/zones/${row.zone_id}/allowlist`)
-    row._entries = data.allowlist
+    allowEntries.value = data.allowlist
   } catch (e) { ElMessage.error(String(e)) }
-  finally { row._loadingEntries = false }
+  finally { allowLoading.value = false }
+  searchCandidates('')
 }
 
-async function searchCandidates(row, keyword) {
-  row._searching = true
+async function searchCandidates(keyword) {
+  if (!allowZone.value) return
+  allowSearching.value = true
   try {
-    const data = await api(`/api/zones/${row.zone_id}/candidates?keyword=${encodeURIComponent(keyword || '')}`)
-    row._candidates = [...data.groups, ...data.users]   // 组优先展示
-  } catch (e) { row._candidates = [] }
-  finally { row._searching = false }
+    const data = await api(`/api/zones/${allowZone.value.zone_id}/candidates?keyword=${encodeURIComponent(keyword || '')}`)
+    allowCandidates.value = [...data.groups, ...data.users]   // 组优先展示
+  } catch (e) { allowCandidates.value = [] }
+  finally { allowSearching.value = false }
 }
 
 function normalizePathInput(p) {
@@ -456,32 +476,33 @@ async function searchFolders(keyword, cb) {
   } catch { cb([]) }
 }
 
-async function addEntry(row) {
-  const key = (row._newKey || '').trim()
-  if (!key) return
-  const cand = (row._candidates || []).find(c => c.principal_key === key)
+async function addEntry() {
+  const key = (allowKey.value || '').trim()
+  if (!key || !allowZone.value) return
+  const cand = allowCandidates.value.find(c => c.principal_key === key)
   const type = cand?.principal_type
     || (key.startsWith('spgroup:') ? 'spgroup'
         : key.startsWith('m365group:') ? 'm365group' : 'user')
   try {
-    await api(`/api/zones/${row.zone_id}/allowlist`, {
+    await api(`/api/zones/${allowZone.value.zone_id}/allowlist`, {
       method: 'POST',
       body: JSON.stringify({ principal_key: key, principal_type: type,
                              display_name: cand?.display_name || null,
                              email: cand?.email || (type === 'user' ? key.toLowerCase() : null),
-                             max_role: row._newRole || null })
+                             max_role: allowRole.value || null })
     })
-    row._newKey = ''; row._newRole = ''
-    const data = await api(`/api/zones/${row.zone_id}/allowlist`)
-    row._entries = data.allowlist
-    searchCandidates(row, '')
+    allowKey.value = ''; allowRole.value = ''
+    const data = await api(`/api/zones/${allowZone.value.zone_id}/allowlist`)
+    allowEntries.value = data.allowlist
+    allowZone.value.allowlist_count = allowEntries.value.length
+    searchCandidates('')
     ElMessage.success('已加入允许名单')
   } catch (e) { ElMessage.error(String(e)) }
 }
 
-async function setCeiling(row, entry, maxRole) {
+async function setCeiling(entry, maxRole) {
   try {
-    await api(`/api/zones/${row.zone_id}/allowlist/${entry.entry_id}`, {
+    await api(`/api/zones/${allowZone.value.zone_id}/allowlist/${entry.entry_id}`, {
       method: 'PUT', body: JSON.stringify({ max_role: maxRole || null })
     })
     entry.max_role = maxRole || null
@@ -489,22 +510,24 @@ async function setCeiling(row, entry, maxRole) {
   } catch (e) { ElMessage.error(String(e)) }
 }
 
-async function removeEntry(row, entry) {
+async function removeEntry(entry) {
   try {
-    await api(`/api/zones/${row.zone_id}/allowlist/${entry.entry_id}`, { method: 'DELETE' })
-    row._entries = row._entries.filter(e => e.entry_id !== entry.entry_id)
+    await api(`/api/zones/${allowZone.value.zone_id}/allowlist/${entry.entry_id}`, { method: 'DELETE' })
+    allowEntries.value = allowEntries.value.filter(e => e.entry_id !== entry.entry_id)
+    allowZone.value.allowlist_count = allowEntries.value.length
   } catch (e) { ElMessage.error(String(e)) }
 }
 
-async function importCurrent(row) {
-  row._importing = true
+async function importCurrent() {
+  allowImporting.value = true
   try {
-    const r = await api(`/api/zones/${row.zone_id}/import-current`, { method: 'POST' })
+    const r = await api(`/api/zones/${allowZone.value.zone_id}/import-current`, { method: 'POST' })
     ElMessage.success(`已导入：新增 ${r.added}，跳过 ${r.skipped}（重复/系统主体）`)
-    const data = await api(`/api/zones/${row.zone_id}/allowlist`)
-    row._entries = data.allowlist
+    const data = await api(`/api/zones/${allowZone.value.zone_id}/allowlist`)
+    allowEntries.value = data.allowlist
+    allowZone.value.allowlist_count = allowEntries.value.length
   } catch (e) { ElMessage.error(String(e)) }
-  finally { row._importing = false }
+  finally { allowImporting.value = false }
 }
 
 async function checkZone(row, mode) {
