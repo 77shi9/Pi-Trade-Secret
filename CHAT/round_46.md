@@ -85,3 +85,10 @@ python -m server      # 根目录启动，浏览器 Ctrl+F5
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 46 回复"` → `git push`）
+首先目录路径怎么填？我这边方便得到https://danfoss.sharepoint.com/sites/BPHERDEEngineering/Shared%20Documents/General/01_Technology这种形式的地址
+
+第二新建区域后，白名单成员的增上改查都没有
+
+相关数据是否保存在数据库？
+
+数据库保存了文件夹，成员信息，为什么不直接构成信息表保存在数据库，这样我直接浏览成员列表，选择某个成员加入或者移除某个白名单
