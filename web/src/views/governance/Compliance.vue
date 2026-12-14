@@ -55,32 +55,57 @@
           </div>
         </div>
       </template>
-      <el-table :data="zones" size="default" stripe>
+      <el-table :data="zones" size="default" stripe @expand-change="onExpand">
         <el-table-column type="expand">
           <template #default="{row}">
             <div style="padding:8px 24px">
               <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-                <span style="font-weight:700">允许名单（{{ row.allowlist_count }} 项）</span>
-                <el-input v-model="row._newEmail" placeholder="邮箱加入名单" size="small"
-                          style="width:240px" clearable @keyup.enter="addEntry(row)" />
-                <el-select v-model="row._newRole" size="small" style="width:110px"
+                <span style="font-weight:700">允许名单（{{ row._entries.length || row.allowlist_count }} 项）</span>
+                <el-select v-model="row._newKey" filterable remote clearable allow-create
+                           default-first-option :remote-method="q => searchCandidates(row, q)"
+                           :loading="row._searching" style="width:300px"
+                           placeholder="搜索底账成员/组，或直接输入邮箱"
+                           @visible-change="v => v && searchCandidates(row, '')">
+                  <el-option v-for="c in row._candidates" :key="c.principal_key"
+                             :label="`${c.display_name || c.email || c.principal_key}（${c.principal_type === 'user' ? '成员' : '组'}）`"
+                             :value="c.principal_key">
+                    <span>{{ c.display_name || c.email || c.principal_key }}</span>
+                    <el-tag size="small" style="margin-left:8px">{{ c.principal_type === 'user' ? '成员' : '组' }}</el-tag>
+                    <span v-if="c.email" class="dim" style="margin-left:6px;font-size:12px">{{ c.email }}</span>
+                    <span v-if="c.summary" class="dim" style="margin-left:6px;font-size:12px">{{ c.summary }}</span>
+                  </el-option>
+                </el-select>
+                <el-select v-model="row._newRole" size="default" style="width:130px"
                            placeholder="权限上限">
-                  <el-option label="默认" value="" />
+                  <el-option label="区域默认" value="" />
                   <el-option label="read" value="read" />
                   <el-option label="write" value="write" />
                   <el-option label="owner" value="owner" />
                 </el-select>
-                <el-button size="small" type="primary" @click="addEntry(row)">加入</el-button>
-                <el-button size="small" @click="importCurrent(row)"
-                           :loading="row._importing">从当前权限导入</el-button>
+                <el-button type="primary" @click="addEntry(row)">加入名单</el-button>
+                <el-button @click="importCurrent(row)" :loading="row._importing">从当前权限导入</el-button>
               </div>
-              <el-table :data="row._entries" size="small" border>
-                <el-table-column prop="principal_type" label="类型" width="90" />
-                <el-table-column prop="principal_key" label="主体" min-width="240" class="mono" />
-                <el-table-column label="权限上限" width="100">
-                  <template #default="{r2}">{{ r2.max_role || '区域默认' }}</template>
+              <el-table :data="row._entries" size="small" border v-loading="row._loadingEntries">
+                <el-table-column prop="principal_type" label="类型" width="90">
+                  <template #default="{r2}">
+                    <el-tag size="small" :type="r2.principal_type === 'user' ? 'primary' : 'success'">
+                      {{ { user: '成员', spgroup: '站点组', m365group: 'M365组' }[r2.principal_type] || r2.principal_type }}
+                    </el-tag>
+                  </template>
                 </el-table-column>
-                <el-table-column prop="note" label="备注" min-width="160" />
+                <el-table-column prop="principal_key" label="主体" min-width="240" class="mono" />
+                <el-table-column label="权限上限" width="140">
+                  <template #default="{r2}">
+                    <el-select :model-value="r2.max_role || ''" size="small" style="width:110px"
+                               @change="v => setCeiling(row, r2, v)">
+                      <el-option label="区域默认" value="" />
+                      <el-option label="read" value="read" />
+                      <el-option label="write" value="write" />
+                      <el-option label="owner" value="owner" />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="note" label="备注" min-width="150" />
                 <el-table-column label="" width="70">
                   <template #default="{r2}">
                     <el-button size="small" text type="danger"
@@ -88,6 +113,9 @@
                   </template>
                 </el-table-column>
               </el-table>
+              <el-empty v-if="!row._loadingEntries && !row._entries.length"
+                        description="名单为空 —— 可从右侧搜索选择，或一键导入当前权限"
+                        :image-size="40" />
             </div>
           </template>
         </el-table-column>
@@ -97,7 +125,13 @@
             <el-tag v-if="!row.enabled" size="small" type="info" style="margin-left:6px">已停用</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="folder_path" label="目录" min-width="260" class="mono" />
+        <el-table-column prop="folder_path" label="目录" min-width="260" class="mono">
+          <template #default="{row}">
+            {{ row.folder_path }}
+            <el-tag v-if="!row.in_baseline" size="small" type="warning" style="margin-left:6px"
+                    title="底账中未找到该路径，请检查拼写或先重新扫描">底账未找到</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="链接政策" width="100">
           <template #default="{row}">
             <el-tag size="small" :type="row.link_policy === 'none' ? 'danger' : row.link_policy === 'people' ? 'primary' : 'warning'">
@@ -220,8 +254,18 @@
       <el-form label-width="90px">
         <el-form-item label="区域名称"><el-input v-model="form.name" placeholder="如 TS-L1 核心配方区" /></el-form-item>
         <el-form-item label="目录路径">
-          <el-input v-model="form.folder_path" class="mono"
-                    placeholder="/sites/TS/Docs/Confidential/TS-L1（服务端相对路径）" />
+          <el-autocomplete v-model="form.folder_path" style="width:100%"
+                           :fetch-suggestions="searchFolders" value-key="path"
+                           :trigger-on-focus="false" clearable
+                           placeholder="粘贴完整 URL（自动解析）或输入关键字选目录，如 General / Confidential / 01_Technology">
+            <template #default="{item}">
+              <span class="mono" style="font-size:12px">{{ item.path }}</span>
+              <el-tag size="small" style="margin-left:8px">{{ { site: '站点', library: '文档库', folder: '文件夹' }[item.object_type] || item.object_type }}</el-tag>
+            </template>
+          </el-autocomplete>
+          <div class="dim" style="font-size:12px;margin-top:4px">
+            支持直接粘贴浏览器地址（含 %20 编码），系统自动转成服务端相对路径
+          </div>
         </el-form-item>
         <el-form-item label="链接政策">
           <el-select v-model="form.link_policy" style="width:100%">
@@ -348,13 +392,6 @@ async function loadSummary() {
   catch (e) { ElMessage.error(String(e)) }
 }
 
-async function loadZones() {
-  try {
-    const data = await api(`/api/zones${siteQuery()}`)
-    zones.value = data.zones.map(z => ({ ...z, _entries: [], _newEmail: '', _newRole: '' }))
-  } catch (e) { ElMessage.error(String(e)) }
-}
-
 async function loadFindings() {
   loadingFindings.value = true
   try {
@@ -369,29 +406,86 @@ async function loadFindings() {
 
 function load() { loadSummary(); loadZones(); loadFindings() }
 
+async function loadZones() {
+  try {
+    const data = await api(`/api/zones${siteQuery()}`)
+    zones.value = data.zones.map(z => ({ ...z, _entries: [], _candidates: [],
+                                        _newKey: '', _newRole: '' }))
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function onExpand(row, expandedRows) {
+  if (!expandedRows.includes(row)) return
+  await ensureEntries(row)
+  if (!row._candidates.length) await searchCandidates(row, '')
+}
+
 async function ensureEntries(row) {
-  if (!row._entries.length) {
-    try {
-      const data = await api(`/api/zones/${row.zone_id}/allowlist`)
-      row._entries = data.allowlist
-    } catch (e) { ElMessage.error(String(e)) }
+  if (row._entries.length) return
+  row._loadingEntries = true
+  try {
+    const data = await api(`/api/zones/${row.zone_id}/allowlist`)
+    row._entries = data.allowlist
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { row._loadingEntries = false }
+}
+
+async function searchCandidates(row, keyword) {
+  row._searching = true
+  try {
+    const data = await api(`/api/zones/${row.zone_id}/candidates?keyword=${encodeURIComponent(keyword || '')}`)
+    row._candidates = [...data.groups, ...data.users]   // 组优先展示
+  } catch (e) { row._candidates = [] }
+  finally { row._searching = false }
+}
+
+function normalizePathInput(p) {
+  let s = (p || '').trim()
+  if (/^https?:\/\//i.test(s)) {
+    try { s = new URL(s).pathname } catch {}
   }
+  try { s = decodeURIComponent(s) } catch {}
+  return s
+}
+
+async function searchFolders(keyword, cb) {
+  try {
+    const params = new URLSearchParams({ ...siteParam(), keyword: keyword || '' })
+    const data = await api(`/api/folders?${params}`)
+    cb(data.folders.map(f => ({ path: f.path, object_type: f.object_type, name: f.name })))
+  } catch { cb([]) }
 }
 
 async function addEntry(row) {
-  const email = (row._newEmail || '').trim()
-  if (!email) return
+  const key = (row._newKey || '').trim()
+  if (!key) return
+  const cand = (row._candidates || []).find(c => c.principal_key === key)
+  const type = cand?.principal_type
+    || (key.startsWith('spgroup:') ? 'spgroup'
+        : key.startsWith('m365group:') ? 'm365group' : 'user')
   try {
     await api(`/api/zones/${row.zone_id}/allowlist`, {
       method: 'POST',
-      body: JSON.stringify({ principal_key: email, principal_type: 'user',
-                             email, max_role: row._newRole || null })
+      body: JSON.stringify({ principal_key: key, principal_type: type,
+                             display_name: cand?.display_name || null,
+                             email: cand?.email || (type === 'user' ? key.toLowerCase() : null),
+                             max_role: row._newRole || null })
     })
-    row._newEmail = ''; row._newRole = ''
+    row._newKey = ''; row._newRole = ''
     const data = await api(`/api/zones/${row.zone_id}/allowlist`)
     row._entries = data.allowlist
-    row.allowlist_count = row._entries.length
+    searchCandidates(row, '')
     ElMessage.success('已加入允许名单')
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function setCeiling(row, entry, maxRole) {
+  try {
+    await api(`/api/zones/${row.zone_id}/allowlist/${entry.entry_id}`, {
+      method: 'PUT', body: JSON.stringify({ max_role: maxRole || null })
+    })
+    entry.max_role = maxRole || null
+    ElMessage.success(`权限上限已更新为 ${maxRole || '区域默认'}`)
   } catch (e) { ElMessage.error(String(e)) }
 }
 
@@ -399,7 +493,6 @@ async function removeEntry(row, entry) {
   try {
     await api(`/api/zones/${row.zone_id}/allowlist/${entry.entry_id}`, { method: 'DELETE' })
     row._entries = row._entries.filter(e => e.entry_id !== entry.entry_id)
-    row.allowlist_count = row._entries.length
   } catch (e) { ElMessage.error(String(e)) }
 }
 
@@ -410,7 +503,6 @@ async function importCurrent(row) {
     ElMessage.success(`已导入：新增 ${r.added}，跳过 ${r.skipped}（重复/系统主体）`)
     const data = await api(`/api/zones/${row.zone_id}/allowlist`)
     row._entries = data.allowlist
-    row.allowlist_count = row._entries.length
   } catch (e) { ElMessage.error(String(e)) }
   finally { row._importing = false }
 }
@@ -452,7 +544,9 @@ async function createZone() {
   try {
     await api('/api/zones', {
       method: 'POST',
-      body: JSON.stringify({ ...form.value, site: selectedSite.value })
+      body: JSON.stringify({ ...form.value,
+                             folder_path: normalizePathInput(form.value.folder_path),
+                             site: selectedSite.value })
     })
     zoneDialog.value = false
     form.value = { name: '', folder_path: '', link_policy: 'people', max_role: 'write', description: '' }

@@ -20,9 +20,11 @@ from cli import main as cli_main
 from compliance.engine import (check_zone, compliance_report,
                                compliance_summary, update_finding_status)
 from compliance.remediate import build_remediation_plan
-from compliance.zones import (add_allow_entry, create_zone, delete_zone,
+from compliance.zones import (add_allow_entry, allowlist_candidates,
+                              create_zone, delete_zone, get_zone,
                               import_current_state, list_allowlist, list_zones,
-                              update_zone)
+                              update_allow_entry, update_zone, zone_in_baseline)
+from query.files import list_folders
 from scan.scanner import run_scan
 from server.app import create_app
 from store.schema import connect, init_schema
@@ -426,6 +428,99 @@ class CliSmokeTest(ComplianceTestBase):
             self.assertIn("违规", out)
             self.assertEqual(cli_main(["zone", "findings", "--db", self.db_path]), 0)
             self.assertEqual(cli_main(["zone", "report", "--db", self.db_path]), 0)
+
+
+class V201FixesTest(ComplianceTestBase):
+    """round 46 反馈修复：URL 直贴解析 / 名单编辑 / 底账候选浏览 / 目录搜索。"""
+
+    def test_zone_accepts_pasted_full_url(self):
+        # 用户自然形态：完整 URL + %20 编码 + 查询串 + 尾斜杠
+        zone = create_zone(self.conn, "WEB1", "URL区",
+                           "https://danfoss.sharepoint.com/sites/TS/Docs/sub?x=1")
+        self.assertEqual(zone["folder_path"], ZONE_PATH)
+        # 尾斜杠 / 已解码空格同路径视为重复
+        with self.assertRaises(ValueError):
+            create_zone(self.conn, "WEB1", "同路径",
+                        f"https://danfoss.sharepoint.com{ZONE_PATH}/")
+
+    def test_update_allow_entry(self):
+        zone_id = self.make_zone()
+        entry = add_allow_entry(self.conn, zone_id, "writer@danfoss.com", "user",
+                                email="writer@danfoss.com")
+        updated = update_allow_entry(self.conn, zone_id, entry["entry_id"],
+                                     max_role="read", note="临时借调")
+        self.assertEqual(updated["max_role"], "read")
+        self.assertEqual(updated["note"], "临时借调")
+        with self.assertRaises(ValueError):
+            update_allow_entry(self.conn, zone_id, entry["entry_id"], max_role="root")
+        with self.assertRaises(ValueError):
+            update_allow_entry(self.conn, zone_id, 999, max_role="read")
+
+    def test_candidates_from_baseline(self):
+        zone_id = self.make_zone()   # /sites/TS/Docs/sub
+        cands = allowlist_candidates(self.conn, zone_id)
+        user_keys = {c["principal_key"] for c in cands["users"]}
+        group_keys = {c["principal_key"] for c in cands["groups"]}
+        # 底账成员：reader（web 授权）、writer（sub 授权）、yong.hu（组成员）、a/b（链接）
+        self.assertIn("user:writer@danfoss.com", user_keys)
+        self.assertIn("user:yong.hu@danfoss.com", user_keys)
+        # 组优先：TS Owners 在候选组里，且不在候选用户里（不是 user）
+        self.assertIn("spgroup:3", group_keys)
+        self.assertNotIn("spgroup:3", user_keys)
+        # 已在名单中的不再出现
+        add_allow_entry(self.conn, zone_id, "writer@danfoss.com", "user",
+                        email="writer@danfoss.com")
+        cands = allowlist_candidates(self.conn, zone_id)
+        self.assertNotIn("user:writer@danfoss.com",
+                         {c["principal_key"] for c in cands["users"]})
+        # 关键字搜索（成员目录/组名）
+        cands = allowlist_candidates(self.conn, zone_id, keyword="yong")
+        self.assertEqual([c["principal_key"] for c in cands["users"]],
+                         ["user:yong.hu@danfoss.com"])
+
+    def test_zone_in_baseline(self):
+        zone = get_zone(self.conn, self.make_zone())
+        self.assertTrue(zone_in_baseline(self.conn, zone))
+        bad = create_zone(self.conn, "WEB1", "错路径", "/sites/TS/Docs/nonexistent")
+        self.assertFalse(zone_in_baseline(self.conn, bad))
+
+    def test_list_folders_for_picker(self):
+        folders = list_folders(self.conn, keyword="sub", site_id="WEB1")
+        paths = [f["path"] for f in folders]
+        self.assertIn(ZONE_PATH, paths)
+        folders = list_folders(self.conn, keyword="Docs", site_id="WEB1")
+        self.assertTrue(any(f["object_type"] == "library" for f in folders))
+        self.assertTrue(all(f["object_type"] != "file" for f in folders))
+
+    def test_api_candidates_entries_and_folders(self):
+        r = self.client.post("/api/zones", json={
+            "site": "WEB1", "name": "修夏区", "folder_path": ZONE_PATH})
+        zone_id = r.json()["zone_id"]
+        self.assertTrue(r.json()["in_baseline"])
+        # 候选列表
+        r = self.client.get(f"/api/zones/{zone_id}/candidates")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("spgroup:3", {c["principal_key"] for c in r.json()["groups"]})
+        # 加入后可改上限（PUT）
+        r = self.client.post(f"/api/zones/{zone_id}/allowlist", json={
+            "principal_key": "writer@danfoss.com", "principal_type": "user",
+            "email": "writer@danfoss.com"})
+        entry_id = r.json()["entry_id"]
+        r = self.client.put(f"/api/zones/{zone_id}/allowlist/{entry_id}",
+                            json={"max_role": "read"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["max_role"], "read")
+        # 目录搜索端点
+        r = self.client.get("/api/folders", params={"site": "WEB1", "keyword": "sub"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(ZONE_PATH, [f["path"] for f in r.json()["folders"]])
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.app = create_app(cls.db_path, "https://danfoss.sharepoint.com/sites/TS",
+                             scan_client=FakeClient())
+        cls.client = TestClient(cls.app)
 
 
 if __name__ == "__main__":

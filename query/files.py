@@ -73,6 +73,33 @@ def search_files(conn: sqlite3.Connection, keyword: str, *,
     return rows[:limit]
 
 
+def list_folders(conn: sqlite3.Connection, *, keyword: str = "",
+                 site_id: str | None = None, limit: int = 20) -> list[dict]:
+    """Folder/library path suggestions for the zone picker (UI autocomplete).
+
+    Searches current-state container objects (site/library/folder) by path
+    or name; returns server-relative paths ready to paste into a zone.
+    """
+    tokens = [tk for tk in keyword.strip().split() if tk]
+    runs = get_latest_full_runs(conn, site_id)
+    if not runs:
+        return []
+    run_ph = ",".join("?" for _ in runs)
+    where = ["object_type IN ('site', 'library', 'folder')",
+             f"last_seen_run_id IN ({run_ph})"]
+    params: list = list(runs)
+    for tk in tokens:
+        where.append("(path LIKE ? OR name LIKE ?)")
+        params += [f"%{tk}%", f"%{tk}%"]
+    if site_id:
+        where.append("site_id = ?")
+        params.append(site_id)
+    params.append(limit)
+    return [dict(r) for r in conn.execute(
+        "SELECT object_key, object_type, path, name FROM objects "
+        f"WHERE {' AND '.join(where)} ORDER BY path LIMIT ?", params)]
+
+
 def _nearest_unique_scope(conn: sqlite3.Connection, site_id: str,
                           parent_path: str | None) -> tuple[str | None, str | None]:
     """Walk up parent_path until a unique-permission object is found.

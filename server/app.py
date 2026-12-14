@@ -20,8 +20,9 @@ from compliance.engine import (check_zone, compliance_report,
 from compliance.remediate import build_remediation_plan
 from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               import_current_state, list_allowlist, list_zones,
-                              remove_allow_entry, update_zone)
-from query.files import file_access, list_sites, search_files
+                              allowlist_candidates, remove_allow_entry,
+                              update_allow_entry, update_zone, zone_in_baseline)
+from query.files import file_access, list_folders, list_sites, search_files
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
                              diff_snapshots, list_snapshots, rename_snapshot)
@@ -103,6 +104,12 @@ class FindingStatusBody(BaseModel):
 
 class RemediateBody(BaseModel):
     finding_ids: list[int]
+
+
+class AllowUpdateBody(BaseModel):
+    max_role: str | None = None
+    note: str | None = None
+    display_name: str | None = None
 
 
 # registry is per-app instance (no cross-app shared state)
@@ -659,7 +666,10 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     def zones_list(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
-            return {"zones": list_zones(conn, site_id=site or None)}
+            zones = list_zones(conn, site_id=site or None)
+            for z in zones:
+                z["in_baseline"] = zone_in_baseline(conn, z)
+            return {"zones": zones}
         finally:
             conn.close()
 
@@ -677,6 +687,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                                    description=body.description)
             except ValueError as error:
                 raise HTTPException(400, str(error))
+            zone["in_baseline"] = zone_in_baseline(conn, zone)
             return zone
         finally:
             conn.close()
@@ -741,6 +752,46 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 return {"deleted": remove_allow_entry(conn, zone_id, entry_id)}
             except ValueError as error:
                 raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.put("/api/zones/{zone_id}/allowlist/{entry_id}")
+    def allowlist_update(zone_id: int, entry_id: int,
+                         body: AllowUpdateBody) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return update_allow_entry(conn, zone_id, entry_id,
+                                          max_role=body.max_role,
+                                          note=body.note,
+                                          display_name=body.display_name)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/zones/{zone_id}/candidates")
+    def allowlist_picklist(zone_id: int,
+                           keyword: str = Query(default=""),
+                           limit: int = Query(default=50, le=100)) -> dict:
+        """Browse-and-pick allowlist candidates straight from the baseline."""
+        conn = open_db()
+        try:
+            try:
+                return allowlist_candidates(conn, zone_id, keyword, limit=limit)
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/folders")
+    def folders(keyword: str = Query(default=""),
+                site: str | None = Query(default=None),
+                limit: int = Query(default=20, le=50)) -> dict:
+        conn = open_db()
+        try:
+            return {"folders": list_folders(conn, keyword=keyword,
+                                            site_id=site or None, limit=limit)}
         finally:
             conn.close()
 

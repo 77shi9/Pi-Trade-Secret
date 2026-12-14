@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timezone
+from urllib.parse import unquote, urlsplit
 
 from store.schema import get_latest_full_runs
 
@@ -39,7 +40,25 @@ def _is_system_name(name: str | None) -> bool:
 
 
 def _normalize_path(path: str) -> str:
-    return "/" + str(path or "").strip().strip("/")
+    """Accepts pasted FULL URLs (https://tenant.sharepoint.com/sites/X/...
+    with %20 encoding and query strings) and returns the server-relative
+    path the baseline stores (decoded, trailing slash stripped)."""
+    p = str(path or "").strip()
+    if "://" in p:
+        p = urlsplit(p).path or ""
+    try:
+        p = unquote(p)
+    except Exception:
+        pass
+    p = "/" + p.strip().strip("/")
+    return p.rstrip("/") or "/"
+
+
+def zone_in_baseline(conn: sqlite3.Connection, zone: dict) -> bool:
+    """True when the zone's folder path exists in the scan baseline."""
+    from compliance.engine import effective_scopes
+    keys, root = effective_scopes(conn, zone["site_id"], zone["folder_path"])
+    return bool(keys) and root is not None
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +228,33 @@ def remove_allow_entry(conn: sqlite3.Connection, zone_id: int, entry_id: int) ->
     return entry_id
 
 
+def update_allow_entry(conn: sqlite3.Connection, zone_id: int, entry_id: int,
+                       *, max_role: str | None = None, note: str | None = None,
+                       display_name: str | None = None) -> dict:
+    """Edit one allowlist entry (role ceiling / note / display name)."""
+    get_zone(conn, zone_id)
+    row = conn.execute("SELECT * FROM zone_allowlist WHERE entry_id = ? "
+                       "AND zone_id = ?", (entry_id, zone_id)).fetchone()
+    if row is None:
+        raise ValueError(f"白名单条目不存在: {entry_id}")
+    fields, params = [], []
+    if max_role is not None:
+        if max_role not in VALID_MAX_ROLES:
+            raise ValueError(f"max_role 必须是 {'/'.join(VALID_MAX_ROLES)}")
+        fields.append("max_role = ?"); params.append(max_role)
+    if note is not None:
+        fields.append("note = ?"); params.append(note)
+    if display_name is not None:
+        fields.append("display_name = ?"); params.append(display_name)
+    if fields:
+        params.append(entry_id)
+        conn.execute(f"UPDATE zone_allowlist SET {', '.join(fields)} "
+                     "WHERE entry_id = ?", params)
+        conn.commit()
+    return dict(conn.execute("SELECT * FROM zone_allowlist WHERE entry_id = ?",
+                             (entry_id,)).fetchone())
+
+
 # ---------------------------------------------------------------------------
 # Import current state (freeze baseline as the initial allowlist)
 # ---------------------------------------------------------------------------
@@ -259,3 +305,60 @@ def import_current_state(conn: sqlite3.Connection, zone_id: int) -> dict:
                 skipped += 1
     return {"zone_id": zone_id, "added": added, "skipped": skipped,
             "scopes": len(scopes)}
+
+
+def allowlist_candidates(conn: sqlite3.Connection, zone_id: int,
+                         keyword: str | None = None,
+                         *, limit: int = 50) -> dict:
+    """Browse-and-pick allowlist source list, straight from the baseline.
+
+    Returns candidate GROUPS (site groups, 组优先) and USERS (member
+    directory) not yet on the zone allowlist — so the UI can offer a
+    searchable picker instead of free-typed emails.
+    """
+    zone = get_zone(conn, zone_id)
+    existing = {r["principal_key"] for r in conn.execute(
+        "SELECT principal_key FROM zone_allowlist WHERE zone_id = ?",
+        (zone_id,))}
+    kw = str(keyword or "").strip().lower()
+
+    # groups: site groups of this zone's site (exclude SharePoint plumbing)
+    groups = []
+    runs = get_latest_full_runs(conn, zone["site_id"])
+    if runs:
+        ph = ",".join("?" for _ in runs)
+        for g in conn.execute(
+            f"SELECT group_id, group_name FROM site_groups "
+            f"WHERE site_id = ? AND last_seen_run_id IN ({ph}) "
+            f"ORDER BY group_id",
+            [zone["site_id"], *runs]):
+            name = str(g["group_name"] or "")
+            if name.startswith(("Limited Access", "SharingLinks.")):
+                continue
+            key = f"spgroup:{g['group_id']}"
+            if key in existing or (kw and kw not in name.lower()):
+                continue
+            groups.append({"principal_key": key, "principal_type": "spgroup",
+                           "display_name": name, "email": None,
+                           "summary": "站点组"})
+
+    # users: the member directory of this site (shared interface)
+    from query.offboarding import list_site_members
+    directory = list_site_members(conn, site_id=zone["site_id"])
+    users = []
+    for m in directory.get("members", []):
+        email = str((m.get("email") or "")).strip()
+        if not email:
+            continue
+        key = f"user:{email.lower()}"
+        if key in existing:
+            continue
+        name = str(m.get("name") or "")
+        if kw and kw not in email.lower() and kw not in name.lower():
+            continue
+        users.append({"principal_key": key, "principal_type": "user",
+                      "display_name": name or None, "email": email,
+                      "summary": f"{len(m.get('groups') or [])} 组 / "
+                                 f"{len(m.get('direct_grants') or [])} 直接授权 / "
+                                 f"{m.get('links_owned', 0)} 链接"})
+    return {"groups": groups[:limit], "users": users[:limit]}
