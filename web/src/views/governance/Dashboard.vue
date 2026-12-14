@@ -39,6 +39,13 @@
           <div class="kpi-label">站点组</div>
         </div>
       </div>
+      <div class="kpi-card" :class="{ danger: complianceSevere > 0 }">
+        <div class="kpi-icon">🛡️</div>
+        <div>
+          <div class="kpi-num">{{ complianceSevere }}</div>
+          <div class="kpi-label">白名单高危违规</div>
+        </div>
+      </div>
       <div class="kpi-card">
         <div class="kpi-icon">💾</div>
         <div>
@@ -137,6 +144,7 @@ import StatusTag from '@/components/governance/StatusTag.vue'
 const PALETTE = ['#1e3a5f', '#00bfa5', '#ff9800', '#9ca3af', '#e53935', '#2196f3']
 const overview = ref(null)
 const scans = ref([])
+const complianceSevere = ref(0)
 const starting = ref(false)
 const newSite = ref('')
 const scopeChart = ref(null)
@@ -201,6 +209,10 @@ async function load() {
   try {
     overview.value = await api('/api/overview')
     scans.value = (await api('/api/scans')).scans
+    try {
+      const cs = await api('/api/compliance/summary')
+      complianceSevere.value = (cs.by_severity?.critical || 0) + (cs.by_severity?.high || 0)
+    } catch { complianceSevere.value = 0 }
   } catch (e) { ElMessage.error(`加载失败：${e}`); return }
   await nextTick(); renderCharts()
 }

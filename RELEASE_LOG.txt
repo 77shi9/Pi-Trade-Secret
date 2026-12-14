@@ -1,6 +1,46 @@
 s3scope 版本日志（每次推送一个新版本，最新在同顶部）
 =====================================================
 
+██ v20.0 | 2026-12-11 | 白名单合规（受保护区域 + 允许名单 + 违规纠偏）██
+
+定位升级：从"离职后被动清权"升级为"核心目录主动划红线、常态防越权"
+（round 43-45 讨论定案：目录级 + 组优先名单 + L1 核查告警 + L2 一键纠偏）。
+
+  Schema v5（增量迁移）:
+    + protected_zones      受保护区域（站点内目录级，链接政策 + 权限上限）
+    + zone_allowlist       允许名单（组优先 + 例外个人，每项可覆写权限上限）
+    + compliance_findings  违规记录（每次核查全量替换，confirmed/忽略状态跨次保留）
+
+  compliance/ 新模块（依赖单向，纯公共接口）:
+    + zones.py    区域/名单 CRUD + import_current_state（一键冻结当前权限
+                  为初始名单，"先冻结、后盯增量"）
+    + engine.py   合规引擎——两种核查模式：
+                  baseline（离线秒级，查最新全量扫描底账）与
+                  live（定向微扫，Graph 实时重读区域作用域权限，秒级、
+                  不写任何底账表，scan_runs 留 scan_mode='zone' 痕迹）
+                  四类违规：名单外授权 / 权限超标 / 违规链接 / 不可核验盲区
+                  （Anyone 链接永远标红 critical；继承穿透沿 parent_path
+                  向上解析有效作用域；组展开含 SP 组 + M365 组成员）
+    + remediate.py 违规 → 清除方案（复用 M3 apply 执行器，同一操作 schema）:
+                  直接授权自动撤（graph/rest）、链接撤销或收紧收件人、
+                  权限超标与无路径项转人工深链接；dry-run 默认 + confirm
+
+  API +15 端点: /api/zones CRUD / allowlist CRUD / import-current /
+    check（baseline|live）/ findings（筛选+状态）/ remediate / report / summary
+
+  CLI: python cli.py zone add|list|allow|allow-list|import|check[--live]|
+    findings|report[--json]
+
+  前端第 12 页"白名单合规": KPI 行（区域/开放违规/严重高危/违规链接/
+    最近核查）+ 区域管理（展开编辑允许名单、基线核查、实时核查、
+    从当前权限导入、启停/删除）+ 违规清单（级别标签、多选 → 生成方案 →
+    预览/确认执行）+ 报告 JSON 导出；仪表盘新增"白名单高危违规"KPI 卡
+
+  测试: 103 个全过（新增 24 个：schema v5/CRUD/引擎四类违规/组展开/
+    策略变体/状态跨次保留/方案生成/live 核查/API/CLI 冒烟）；pyflakes 全清
+  边界（本期不做）: 自动补授权限/改角色（W6 未实证）、组自动移除
+    （403 定论）、邮件/Teams 推送
+
 ██████ BASE FULLSTACK（基础全栈版本，tag: base-fullstack，= v19.3）██████
 
 定版意义：后端治理引擎 + API 服务层 + 现代化前端三者齐备的**首个完整全栈版本**。

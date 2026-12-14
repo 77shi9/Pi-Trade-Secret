@@ -73,6 +73,23 @@ def _ui_links(site_url: str, scope: dict, object_ids: dict,
     return links
 
 
+def scope_ui_links(conn: sqlite3.Connection, scope_id: str,
+                   email: str | None = None) -> dict:
+    """Public interface: clickable permission-page links for one scope.
+
+    Wraps _ui_links with the scope/object lookup, so other modules
+    (e.g. compliance remediation) can attach manual-action links without
+    touching private helpers.
+    """
+    scope = _scope_graph_identity(conn, scope_id)
+    object_ids = _object_ids(conn, scope_id)
+    site_row = conn.execute(
+        "SELECT site_url FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1"
+    ).fetchone()
+    site_url = (site_row["site_url"] if site_row else "") or ""
+    return _ui_links(site_url, scope, object_ids, email)
+
+
 def _scope_graph_identity(conn: sqlite3.Connection, scope_id: str) -> dict:
     row = conn.execute(
         "SELECT scope_type, root_path, graph_drive_id, graph_item_id "

@@ -33,6 +33,12 @@ const children = [
     meta: { title: "文件访问查询", icon: "ri/file-list-line", showLink: true }
   },
   {
+    path: "/compliance",
+    name: "Compliance",
+    component: () => import("@/views/governance/Compliance.vue"),
+    meta: { title: "白名单合规", icon: "ri/shield-check-line", showLink: true }
+  },
+  {
     path: "/diff",
     name: "Diff",
     component: () => import("@/views/governance/Diff.vue"),

@@ -498,6 +498,137 @@ def cmd_prune(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def cmd_zone(args: argparse.Namespace) -> int:
+    """v20.0 — whitelist zones: add/list/allow/import/check/findings/report."""
+    db_path = Path(args.db)
+    conn = connect(db_path)
+    init_schema(conn)
+    action = args.action
+    try:
+        from compliance.engine import (check_all_zones, check_zone,
+                                       compliance_report, list_findings)
+        from compliance.zones import (add_allow_entry, create_zone,
+                                      import_current_state, list_allowlist,
+                                      list_zones)
+
+        if action == "add":
+            site_row = conn.execute(
+                "SELECT site_id, site_url FROM scan_runs WHERE scan_mode = 'scope_full' "
+                "ORDER BY started_at DESC, rowid DESC LIMIT 1").fetchone()
+            if site_row is None:
+                print("数据库中无扫描记录，请先 scan")
+                return 1
+            zone = create_zone(conn, site_row["site_id"], args.name, args.path,
+                               link_policy=args.link_policy,
+                               max_role=args.max_role,
+                               description=args.desc)
+            print(f"已创建白名单区域 #{zone['zone_id']}  {zone['name']}")
+            print(f"  站点      {site_row['site_url']}")
+            print(f"  目录      {zone['folder_path']}")
+            print(f"  链接政策  {zone['link_policy']}   权限上限  {zone['max_role']}")
+            print(f"  下一步    导入当前权限作初始名单: "
+                  f"python cli.py zone import --zone {zone['zone_id']}")
+            return 0
+
+        if action == "list":
+            zones = list_zones(conn)
+            if not zones:
+                print("暂无白名单区域。创建: python cli.py zone add --name X --path /sites/.../folder")
+                return 0
+            for z in zones:
+                state = "启用" if z["enabled"] else "停用"
+                print(f"#{z['zone_id']:<3}{z['name']:<24}{state}  "
+                      f"路径 {z['folder_path']}")
+                print(f"     政策 {z['link_policy']} / 上限 {z['max_role']} / "
+                      f"名单 {z['allowlist_count']} 项  "
+                      f"开放违规 {z['open_findings']}（高危 {z['open_severe']}）  "
+                      f"最近核查 {z['last_checked_at'] or '从未'}")
+            return 0
+
+        if action == "allow":
+            entry = add_allow_entry(conn, args.zone, args.email, "user",
+                                    email=args.email,
+                                    max_role=args.role,
+                                    note=args.note or "CLI 手工添加")
+            print(f"已加入白名单 #{entry['entry_id']}: {entry['principal_key']} "
+                  f"（上限 {entry['max_role'] or '区域默认'}）")
+            return 0
+
+        if action == "allow-list":
+            for e in list_allowlist(conn, args.zone):
+                print(f"#{e['entry_id']:<4}{e['principal_type']:<10}"
+                      f"{e['principal_key']:<40}上限 {e['max_role'] or '默认'}  "
+                      f"{e['note'] or ''}")
+            return 0
+
+        if action == "import":
+            result = import_current_state(conn, args.zone)
+            print(f"已导入当前权限为初始白名单：新增 {result['added']} 项，"
+                  f"跳过 {result['skipped']} 项（系统主体/重复），"
+                  f"覆盖作用域 {result['scopes']} 个")
+            return 0
+
+        if action == "check":
+            mode = "live" if args.live else "baseline"
+            if args.zone:
+                report = check_zone(conn, args.zone, mode=mode)
+                reports = [report]
+            else:
+                reports = check_all_zones(conn, mode=mode)
+            for r in reports:
+                if "error" in r:
+                    print(f"#{r['zone_id']:<3}核查失败：{r['error']}")
+                    continue
+                print(f"#{r['zone_id']:<3}{r['zone_name']}  "
+                      f"[{r['check_mode']}] 作用域 {r['scopes_checked']} / "
+                      f"对象 {r['objects_in_zone']}  "
+                      f"违规 {r['findings_count']}  {r['by_severity']}")
+                for note in r.get("live_notes") or []:
+                    print(f"     注意：{note}")
+                for f in r.get("findings") or []:
+                    who = f["principal_email"] or f["principal_key"] or \
+                          f["link_id"] or ""
+                    print(f"     [{f['severity']:<8}] {f['finding_type']:<18}"
+                          f"{who:<40}{f['roles'] or ''}  @{f['object_path']}")
+            return 0
+
+        if action == "findings":
+            findings = list_findings(
+                conn, zone_id=args.zone,
+                status=None if args.all else "open")
+            if not findings:
+                print("无违规记录")
+                return 0
+            for f in findings:
+                who = f["principal_email"] or f["principal_name"] or \
+                      f["principal_key"] or f["link_id"] or "-"
+                print(f"#{f['finding_id']:<4}[{f['severity']:<8}]"
+                      f"{f['finding_type']:<18}{f['status']:<13}"
+                      f"{who:<42}区域:{f['zone_name']}  @{f['object_path']}")
+            return 0
+
+        if action == "report":
+            report = compliance_report(conn)
+            if args.json:
+                Path(args.json).write_text(
+                    json.dumps(report, ensure_ascii=False, indent=2),
+                    encoding="utf-8")
+                print(f"报告已写入 {args.json}")
+            summary = report["summary"]
+            print(f"区域 {summary['zones_enabled']} 个（启用）  "
+                  f"开放违规 {summary['open_findings']}  "
+                  f"{summary['by_severity']}")
+            return 0
+
+        print(f"未知 action: {action}")
+        return 1
+    except ValueError as error:
+        print(str(error))
+        return 1
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -563,6 +694,36 @@ def main(argv: list[str] | None = None) -> int:
     prune_parser.add_argument("--snapshots-only", action="store_true",
                               help="只清理快照，不动陈旧行")
     prune_parser.set_defaults(func=cmd_prune)
+
+    zone_parser = sub.add_parser(
+        "zone", help="v20.0 白名单合规：add/list/allow/allow-list/import/check/findings/report")
+    zone_parser.add_argument("action",
+                             choices=["add", "list", "allow", "allow-list",
+                                      "import", "check", "findings", "report"])
+    zone_parser.add_argument("--db", default=str(DEFAULT_DB))
+    zone_parser.add_argument("--name", default=None, help="add：区域名称")
+    zone_parser.add_argument("--path", default=None,
+                             help="add：受保护目录（服务端相对路径，如 /sites/TS/Docs/Confidential）")
+    zone_parser.add_argument("--desc", default=None, help="add：描述")
+    zone_parser.add_argument("--link-policy", default="people",
+                             choices=["none", "people", "any"],
+                             help="add：链接政策（默认 people）")
+    zone_parser.add_argument("--max-role", default="write",
+                             choices=["read", "write", "owner"],
+                             help="add/allow：权限上限（默认 write）")
+    zone_parser.add_argument("--zone", type=int, default=None,
+                             help="allow/allow-list/import/check/findings：区域 ID")
+    zone_parser.add_argument("--email", default=None,
+                             help="allow：加入白名单的邮箱")
+    zone_parser.add_argument("--role", default=None, choices=["read", "write", "owner"],
+                             help="allow：该主体的权限上限（缺省用区域默认）")
+    zone_parser.add_argument("--note", default=None, help="allow：备注")
+    zone_parser.add_argument("--live", action="store_true",
+                             help="check：实时定向核查（调用 Graph，秒级）")
+    zone_parser.add_argument("--all", action="store_true",
+                             help="findings：包含全部状态（默认只看 open）")
+    zone_parser.add_argument("--json", default=None, help="report：同时写出 JSON 文件")
+    zone_parser.set_defaults(func=cmd_zone)
 
     args = parser.parse_args(argv)
     return args.func(args)

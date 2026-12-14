@@ -20,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -193,6 +193,59 @@ TABLES: dict[str, str] = {
             PRIMARY KEY (run_id, object_key)
         )
     """,
+    "protected_zones": """
+        CREATE TABLE IF NOT EXISTS protected_zones (
+            zone_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_id TEXT NOT NULL,            -- SharePoint web id (per-site isolation)
+            name TEXT NOT NULL,               -- display name (e.g. 'TS-L1 core zone')
+            folder_path TEXT NOT NULL,        -- server-relative folder path of the zone root
+            description TEXT,
+            link_policy TEXT NOT NULL DEFAULT 'people',  -- 'none' | 'people' | 'any'
+            max_role TEXT NOT NULL DEFAULT 'write',      -- allowed ceiling: read|write|owner
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(site_id, folder_path)
+        )
+    """,
+    "zone_allowlist": """
+        CREATE TABLE IF NOT EXISTS zone_allowlist (
+            entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id INTEGER NOT NULL,
+            principal_key TEXT NOT NULL,      -- 'user:{email}' | 'spgroup:{id}' | 'm365group:{guid}'
+            principal_type TEXT NOT NULL,     -- 'user' | 'spgroup' | 'm365group'
+            display_name TEXT,
+            email TEXT,
+            max_role TEXT,                    -- per-entry ceiling override; NULL = zone default
+            note TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(zone_id, principal_key)
+        )
+    """,
+    "compliance_findings": """
+        CREATE TABLE IF NOT EXISTS compliance_findings (
+            finding_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id INTEGER NOT NULL,
+            site_id TEXT NOT NULL,
+            check_run_id TEXT NOT NULL,       -- 'baseline:{run}' or the zone-scan run id
+            check_mode TEXT NOT NULL,         -- 'baseline' | 'live'
+            checked_at TEXT NOT NULL,
+            finding_type TEXT NOT NULL,       -- extra_principal | excess_role | disallowed_link | unverifiable
+            severity TEXT NOT NULL,           -- critical | high | medium | info
+            scope_id TEXT,
+            object_path TEXT,
+            principal_key TEXT,
+            principal_name TEXT,
+            principal_email TEXT,
+            roles TEXT,
+            link_id TEXT,
+            link_type TEXT,
+            link_scope TEXT,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'open',  -- open | acknowledged | dismissed | resolved
+            resolved_at TEXT
+        )
+    """,
     "audit_log": """
         CREATE TABLE IF NOT EXISTS audit_log (
             action_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -230,6 +283,10 @@ INDEXES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_principals_email ON principals(email)",
     "CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log(target_email, operation_id)",
     "CREATE INDEX IF NOT EXISTS idx_snapshots_source ON scope_snapshots(source_run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_zones_site ON protected_zones(site_id)",
+    "CREATE INDEX IF NOT EXISTS idx_allow_zone ON zone_allowlist(zone_id)",
+    "CREATE INDEX IF NOT EXISTS idx_findings_zone ON compliance_findings(zone_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
 )
 
 TABLE_NAMES = tuple(TABLES)
@@ -258,6 +315,59 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
             PRIMARY KEY (run_id, object_key)
         )""",
         "CREATE INDEX IF NOT EXISTS idx_removals_time ON object_removals(removed_at)",
+    ),
+    5: (
+        """CREATE TABLE IF NOT EXISTS protected_zones (
+            zone_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            folder_path TEXT NOT NULL,
+            description TEXT,
+            link_policy TEXT NOT NULL DEFAULT 'people',
+            max_role TEXT NOT NULL DEFAULT 'write',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(site_id, folder_path)
+        )""",
+        """CREATE TABLE IF NOT EXISTS zone_allowlist (
+            entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id INTEGER NOT NULL,
+            principal_key TEXT NOT NULL,
+            principal_type TEXT NOT NULL,
+            display_name TEXT,
+            email TEXT,
+            max_role TEXT,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(zone_id, principal_key)
+        )""",
+        """CREATE TABLE IF NOT EXISTS compliance_findings (
+            finding_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id INTEGER NOT NULL,
+            site_id TEXT NOT NULL,
+            check_run_id TEXT NOT NULL,
+            check_mode TEXT NOT NULL,
+            checked_at TEXT NOT NULL,
+            finding_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            scope_id TEXT,
+            object_path TEXT,
+            principal_key TEXT,
+            principal_name TEXT,
+            principal_email TEXT,
+            roles TEXT,
+            link_id TEXT,
+            link_type TEXT,
+            link_scope TEXT,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'open',
+            resolved_at TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_zones_site ON protected_zones(site_id)",
+        "CREATE INDEX IF NOT EXISTS idx_allow_zone ON zone_allowlist(zone_id)",
+        "CREATE INDEX IF NOT EXISTS idx_findings_zone ON compliance_findings(zone_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
     ),
 }
 

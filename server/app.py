@@ -14,6 +14,13 @@ from pydantic import BaseModel
 
 from core.auth import TokenSession
 from core.http import RequestError, ScHttpClient
+from compliance.engine import (check_zone, compliance_report,
+                               compliance_summary, list_findings,
+                               update_finding_status)
+from compliance.remediate import build_remediation_plan
+from compliance.zones import (add_allow_entry, create_zone, delete_zone,
+                              import_current_state, list_allowlist, list_zones,
+                              remove_allow_entry, update_zone)
 from query.files import file_access, list_sites, search_files
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
@@ -59,6 +66,45 @@ class FromRunBody(BaseModel):
     notes: str | None = None
 
 
+class ZoneBody(BaseModel):
+    site: str | None = None
+    name: str
+    folder_path: str
+    description: str | None = None
+    link_policy: str = "people"
+    max_role: str = "write"
+
+
+class ZoneUpdateBody(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    link_policy: str | None = None
+    max_role: str | None = None
+    enabled: bool | None = None
+
+
+class AllowlistBody(BaseModel):
+    principal_key: str
+    principal_type: str = "user"
+    display_name: str | None = None
+    email: str | None = None
+    max_role: str | None = None
+    note: str | None = None
+
+
+class ZoneCheckBody(BaseModel):
+    mode: str = "baseline"   # 'baseline' | 'live'
+
+
+class FindingStatusBody(BaseModel):
+    finding_ids: list[int]
+    status: str
+
+
+class RemediateBody(BaseModel):
+    finding_ids: list[int]
+
+
 # registry is per-app instance (no cross-app shared state)
 
 
@@ -71,6 +117,13 @@ def _site_url_from_db(db_path: str) -> str:
         return (row["site_url"] if row else "") or ""
     finally:
         conn.close()
+
+
+def _latest_site_id(conn) -> str | None:
+    row = conn.execute(
+        "SELECT site_id FROM scan_runs WHERE scan_mode = 'scope_full' "
+        "ORDER BY started_at DESC, rowid DESC LIMIT 1").fetchone()
+    return row["site_id"] if row else None
 
 
 def create_app(db_path: str | Path, site_url: str | None = None, *,
@@ -545,6 +598,178 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 return file_access(conn, key)
             except ValueError as error:
                 raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    # ------------------------------------------------- compliance (v20.0) --
+    @app.get("/api/compliance/summary")
+    def compliance_summary_api(site: str | None = Query(default=None)) -> dict:
+        conn = open_db()
+        try:
+            return compliance_summary(conn, site_id=site or None)
+        finally:
+            conn.close()
+
+    @app.get("/api/compliance/findings")
+    def compliance_findings(site: str | None = Query(default=None),
+                            zone_id: int | None = Query(default=None),
+                            status: str | None = Query(default="open"),
+                            limit: int = Query(default=500, le=1000)) -> dict:
+        conn = open_db()
+        try:
+            findings = list_findings(conn, site_id=site or None,
+                                     zone_id=zone_id, status=status or None,
+                                     limit=limit)
+            return {"findings": findings, "total": len(findings)}
+        finally:
+            conn.close()
+
+    @app.post("/api/compliance/findings/status")
+    def compliance_finding_status(body: FindingStatusBody) -> dict:
+        conn = open_db()
+        try:
+            try:
+                updated = update_finding_status(conn, body.finding_ids, body.status)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+            return {"updated": updated, "status": body.status}
+        finally:
+            conn.close()
+
+    @app.post("/api/compliance/remediate")
+    def compliance_remediate(body: RemediateBody) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return build_remediation_plan(conn, body.finding_ids)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/compliance/report")
+    def compliance_report_api(site: str | None = Query(default=None)) -> dict:
+        conn = open_db()
+        try:
+            return compliance_report(conn, site_id=site or None)
+        finally:
+            conn.close()
+
+    @app.get("/api/zones")
+    def zones_list(site: str | None = Query(default=None)) -> dict:
+        conn = open_db()
+        try:
+            return {"zones": list_zones(conn, site_id=site or None)}
+        finally:
+            conn.close()
+
+    @app.post("/api/zones")
+    def zones_create(body: ZoneBody) -> dict:
+        conn = open_db()
+        try:
+            site_id = body.site or _latest_site_id(conn)
+            if not site_id:
+                raise HTTPException(400, "无法确定站点（请先扫描站点或显式传入 site）")
+            try:
+                zone = create_zone(conn, site_id, body.name, body.folder_path,
+                                   link_policy=body.link_policy,
+                                   max_role=body.max_role,
+                                   description=body.description)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+            return zone
+        finally:
+            conn.close()
+
+    @app.put("/api/zones/{zone_id}")
+    def zones_update(zone_id: int, body: ZoneUpdateBody) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return update_zone(conn, zone_id, name=body.name,
+                                   description=body.description,
+                                   link_policy=body.link_policy,
+                                   max_role=body.max_role,
+                                   enabled=body.enabled)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.delete("/api/zones/{zone_id}")
+    def zones_delete(zone_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return {"deleted": delete_zone(conn, zone_id)}
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/zones/{zone_id}/allowlist")
+    def allowlist_list(zone_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return {"allowlist": list_allowlist(conn, zone_id)}
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.post("/api/zones/{zone_id}/allowlist")
+    def allowlist_add(zone_id: int, body: AllowlistBody) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return add_allow_entry(conn, zone_id, body.principal_key,
+                                       body.principal_type,
+                                       display_name=body.display_name,
+                                       email=body.email, max_role=body.max_role,
+                                       note=body.note)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.delete("/api/zones/{zone_id}/allowlist/{entry_id}")
+    def allowlist_remove(zone_id: int, entry_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return {"deleted": remove_allow_entry(conn, zone_id, entry_id)}
+            except ValueError as error:
+                raise HTTPException(404, str(error))
+        finally:
+            conn.close()
+
+    @app.post("/api/zones/{zone_id}/import-current")
+    def zones_import_current(zone_id: int) -> dict:
+        conn = open_db()
+        try:
+            try:
+                return import_current_state(conn, zone_id)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.post("/api/zones/{zone_id}/check")
+    def zones_check(zone_id: int, body: ZoneCheckBody | None = None) -> dict:
+        body = body or ZoneCheckBody()
+        mode = body.mode if body.mode in ("baseline", "live") else "baseline"
+        conn = open_db()
+        try:
+            try:
+                if mode == "live":
+                    client = app.state.scan_client
+                    if client is None:
+                        client = ScHttpClient(TokenSession())
+                    return check_zone(conn, zone_id, mode="live", client=client)
+                return check_zone(conn, zone_id, mode="baseline")
+            except ValueError as error:
+                raise HTTPException(400, str(error))
         finally:
             conn.close()
 

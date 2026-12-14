@@ -1,0 +1,557 @@
+<template>
+  <div class="page">
+    <PageHeader title="白名单合规"
+                subtitle="受保护目录 × 允许名单 —— 名单外授权、超标权限、违规链接与不可核验盲区一目了然" />
+
+    <!-- KPI 行 -->
+    <div class="kpi-row" v-if="summary">
+      <div class="kpi-card">
+        <div class="kpi-icon">🛡️</div>
+        <div>
+          <div class="kpi-num">{{ summary.zones_enabled }}</div>
+          <div class="kpi-label">受保护区域（启用）</div>
+        </div>
+      </div>
+      <div class="kpi-card" :class="{ danger: severeCount > 0 }">
+        <div class="kpi-icon">🚨</div>
+        <div>
+          <div class="kpi-num">{{ summary.open_findings }}</div>
+          <div class="kpi-label">开放违规</div>
+        </div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-icon">❗</div>
+        <div>
+          <div class="kpi-num">{{ severeCount }}</div>
+          <div class="kpi-label">严重 + 高危</div>
+        </div>
+      </div>
+      <div class="kpi-card warn">
+        <div class="kpi-icon">🔗</div>
+        <div>
+          <div class="kpi-num">{{ summary.by_type?.disallowed_link || 0 }}</div>
+          <div class="kpi-label">违规链接</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon">🕐</div>
+        <div>
+          <div class="kpi-num" style="font-size:18px">{{ fmt(summary.last_checked_at) }}</div>
+          <div class="kpi-label">最近核查时间</div>
+        </div>
+      </div>
+    </div>
+    <el-empty v-else description="选择站点后加载合规状态" :image-size="60" />
+
+    <!-- 受保护区域 -->
+    <el-card shadow="never" style="margin-top:16px">
+      <template #header>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <span style="font-weight:700;font-size:16px">🛡️ 受保护区域（白名单）</span>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <el-button size="default" @click="checkAll(false)" :loading="checkingAll">🧮 全部基线核查</el-button>
+            <el-button size="default" @click="exportReport" :loading="exporting">⬇ 导出报告</el-button>
+            <el-button size="default" type="primary" @click="zoneDialog = true">＋ 新建区域</el-button>
+          </div>
+        </div>
+      </template>
+      <el-table :data="zones" size="default" stripe>
+        <el-table-column type="expand">
+          <template #default="{row}">
+            <div style="padding:8px 24px">
+              <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+                <span style="font-weight:700">允许名单（{{ row.allowlist_count }} 项）</span>
+                <el-input v-model="row._newEmail" placeholder="邮箱加入名单" size="small"
+                          style="width:240px" clearable @keyup.enter="addEntry(row)" />
+                <el-select v-model="row._newRole" size="small" style="width:110px"
+                           placeholder="权限上限">
+                  <el-option label="默认" value="" />
+                  <el-option label="read" value="read" />
+                  <el-option label="write" value="write" />
+                  <el-option label="owner" value="owner" />
+                </el-select>
+                <el-button size="small" type="primary" @click="addEntry(row)">加入</el-button>
+                <el-button size="small" @click="importCurrent(row)"
+                           :loading="row._importing">从当前权限导入</el-button>
+              </div>
+              <el-table :data="row._entries" size="small" border>
+                <el-table-column prop="principal_type" label="类型" width="90" />
+                <el-table-column prop="principal_key" label="主体" min-width="240" class="mono" />
+                <el-table-column label="权限上限" width="100">
+                  <template #default="{r2}">{{ r2.max_role || '区域默认' }}</template>
+                </el-table-column>
+                <el-table-column prop="note" label="备注" min-width="160" />
+                <el-table-column label="" width="70">
+                  <template #default="{r2}">
+                    <el-button size="small" text type="danger"
+                               @click="removeEntry(row, r2)">移除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="区域" min-width="150">
+          <template #default="{row}">
+            <span style="font-weight:600">{{ row.name }}</span>
+            <el-tag v-if="!row.enabled" size="small" type="info" style="margin-left:6px">已停用</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="folder_path" label="目录" min-width="260" class="mono" />
+        <el-table-column label="链接政策" width="100">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.link_policy === 'none' ? 'danger' : row.link_policy === 'people' ? 'primary' : 'warning'">
+              {{ { none: '禁止', people: '指定人', any: '宽松' }[row.link_policy] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="max_role" label="权限上限" width="90" />
+        <el-table-column label="开放违规" width="110" align="center">
+          <template #default="{row}">
+            <el-badge :value="row.open_findings" :type="row.open_severe ? 'danger' : 'info'"
+                      :hidden="!row.open_findings">
+              <span style="font-weight:700;font-variant-numeric:tabular-nums">{{ row.open_findings }}</span>
+            </el-badge>
+          </template>
+        </el-table-column>
+        <el-table-column label="最近核查" width="150">
+          <template #default="{row}">
+            <span class="table-time">{{ fmt(row.last_checked_at) }}</span>
+            <el-tag v-if="row.last_check_mode === 'live'" size="small" style="margin-left:4px">实时</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="230" fixed="right">
+          <template #default="{row}">
+            <el-button size="small" type="primary" :loading="row._checking"
+                       @click="checkZone(row, 'baseline')">核查</el-button>
+            <el-button size="small" :loading="row._liveChecking"
+                       @click="checkZone(row, 'live')">实时核查</el-button>
+            <el-dropdown trigger="click" @command="cmd => zoneCommand(cmd, row)">
+              <el-button size="small">⋯</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="toggle">{{ row.enabled ? '停用' : '启用' }}</el-dropdown-item>
+                  <el-dropdown-item command="delete" divided>删除区域</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 违规清单 -->
+    <el-card shadow="never" style="margin-top:16px">
+      <template #header>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <span style="font-weight:700;font-size:16px">🚨 违规清单</span>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <el-select v-model="statusFilter" size="default" style="width:120px">
+              <el-option label="开放" value="open" />
+              <el-option label="已确认" value="acknowledged" />
+              <el-option label="已忽略" value="dismissed" />
+              <el-option label="全部" value="" />
+            </el-select>
+            <el-select v-model="zoneFilter" size="default" style="width:160px" clearable placeholder="全部区域">
+              <el-option v-for="z in zones" :key="z.zone_id" :label="z.name" :value="z.zone_id" />
+            </el-select>
+            <el-button size="default" @click="loadFindings" :loading="loadingFindings">刷新</el-button>
+          </div>
+        </div>
+      </template>
+      <div style="display:flex;gap:10px;margin-bottom:10px" v-if="findings.length">
+        <el-button size="default" :disabled="!selection.length" @click="markStatus('acknowledged')">
+          标记已确认（{{ selection.length }}）
+        </el-button>
+        <el-button size="default" :disabled="!selection.length" @click="markStatus('dismissed')">忽略</el-button>
+        <el-button size="default" type="danger" :disabled="!selection.length" :loading="planning"
+                   @click="makeRemediationPlan">
+          生成清除方案（{{ selection.length }}）
+        </el-button>
+        <el-button size="default" :disabled="!selection.length" @click="markStatus('open')">恢复开放</el-button>
+      </div>
+      <el-table :data="findings" size="default" stripe border
+                @selection-change="s => selection = s" v-loading="loadingFindings">
+        <el-table-column type="selection" width="42" />
+        <el-table-column label="级别" width="90">
+          <template #default="{row}">
+            <el-tag size="small" :type="sevType(row.severity)" effect="dark">{{ sevLabel(row.severity) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="130">
+          <template #default="{row}">{{ typeLabel(row.finding_type) }}</template>
+        </el-table-column>
+        <el-table-column label="区域" width="130">
+          <template #default="{row}">{{ row.zone_name }}</template>
+        </el-table-column>
+        <el-table-column prop="object_path" label="位置" min-width="220" class="mono" />
+        <el-table-column label="主体 / 链接" min-width="200">
+          <template #default="{row}">
+            <span v-if="row.principal_email" style="font-weight:600">{{ row.principal_email }}</span>
+            <span v-else-if="row.principal_key" class="mono">{{ row.principal_key }}</span>
+            <span v-else class="mono">{{ row.link_id }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="roles" label="权限" width="110" />
+        <el-table-column label="说明" min-width="240">
+          <template #default="{row}">{{ detailText(row) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.status === 'open' ? 'warning' : 'info'">
+              {{ { open: '开放', acknowledged: '已确认', dismissed: '已忽略', resolved: '已解决' }[row.status] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="核查" width="80">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.check_mode === 'live' ? 'success' : 'info'">
+              {{ row.check_mode === 'live' ? '实时' : '基线' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!loadingFindings && !findings.length"
+                description="✅ 没有违规记录 —— 白名单之内，一切干净" :image-size="60" />
+    </el-card>
+
+    <!-- 新建区域 -->
+    <el-dialog v-model="zoneDialog" title="新建受保护区域" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="区域名称"><el-input v-model="form.name" placeholder="如 TS-L1 核心配方区" /></el-form-item>
+        <el-form-item label="目录路径">
+          <el-input v-model="form.folder_path" class="mono"
+                    placeholder="/sites/TS/Docs/Confidential/TS-L1（服务端相对路径）" />
+        </el-form-item>
+        <el-form-item label="链接政策">
+          <el-select v-model="form.link_policy" style="width:100%">
+            <el-option label="禁止任何链接（none）" value="none" />
+            <el-option label="仅指定人链接，收件人须在名单内（people）" value="people" />
+            <el-option label="宽松（组织/任何人链接仍会作为盲区上报）（any）" value="any" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="权限上限">
+          <el-select v-model="form.max_role" style="width:100%">
+            <el-option label="read（只读）" value="read" />
+            <el-option label="write（可编辑）" value="write" />
+            <el-option label="owner（完全控制）" value="owner" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="2" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="zoneDialog = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="createZone">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 清除方案预览 -->
+    <el-dialog v-model="planDialog" title="清除方案预览" width="760px">
+      <el-alert v-if="plan" type="info" :closable="false" style="margin-bottom:10px"
+                :title="`区域 ${plan.zone_name}：自动操作 ${plan.summary.auto_operations} 项 / 人工处理 ${plan.summary.manual_operations} 项`" />
+      <el-table :data="plan?.operations || []" size="small" border>
+        <el-table-column prop="op" label="操作" min-width="220" />
+        <el-table-column label="方式" width="80">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.method === 'graph' ? 'success' : row.method === 'rest' ? 'primary' : 'info'">
+              {{ row.method || '—' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="目标" min-width="220">
+          <template #default="{row}">{{ row.path || row.principal_email || row.principal_key || row.link_id || '' }}</template>
+        </el-table-column>
+        <el-table-column prop="note" label="说明" min-width="200" />
+        <el-table-column label="手动" width="110">
+          <template #default="{row}">
+            <el-link v-if="row.ui_links?.permission_page || row.ui_links?.item_url" type="primary"
+                     :href="row.ui_links.permission_page_filtered || row.ui_links.permission_page || row.ui_links.item_url"
+                     target="_blank">网页办理 ↗</el-link>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-alert v-if="plan?.skipped?.length" type="warning" :closable="false" style="margin-top:10px"
+                :title="`${plan.skipped.length} 项无自动路径，请人工处理`" />
+      <template #footer>
+        <el-button @click="planDialog = false">取消</el-button>
+        <el-button @click="applyPlan(false)" :loading="applying">仅预览（dry-run）</el-button>
+        <el-button type="danger" :loading="applying" @click="confirmApplyPlan">
+          确认执行（{{ plan?.summary?.auto_operations || 0 }} 项自动操作）
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api, fmt } from '@/api/governance'
+import PageHeader from '@/components/governance/PageHeader.vue'
+
+const zones = ref([])
+const summary = ref(null)
+const findings = ref([])
+const selection = ref([])
+const statusFilter = ref('open')
+const zoneFilter = ref(null)
+const loadingFindings = ref(false)
+const checkingAll = ref(false)
+const exporting = ref(false)
+const zoneDialog = ref(false)
+const creating = ref(false)
+const planDialog = ref(false)
+const plan = ref(null)
+const planning = ref(false)
+const applying = ref(false)
+
+const form = ref({ name: '', folder_path: '', link_policy: 'people', max_role: 'write', description: '' })
+
+const severeCount = computed(() =>
+  (summary.value?.by_severity?.critical || 0) + (summary.value?.by_severity?.high || 0))
+
+const SEV = {
+  critical: { label: '严重', type: 'danger' },
+  high: { label: '高危', type: 'warning' },
+  medium: { label: '中危', type: 'primary' },
+  info: { label: '提示', type: 'info' },
+}
+const TYPES = {
+  extra_principal: '名单外授权',
+  excess_role: '权限超标',
+  disallowed_link: '违规链接',
+  unverifiable: '不可核验盲区',
+}
+const sevType = s => SEV[s]?.type || 'info'
+const sevLabel = s => SEV[s]?.label || s
+const typeLabel = t => TYPES[t] || t
+
+function detailText(row) {
+  const d = row.detail || {}
+  if (d.reason) return d.reason
+  if (d.allowed_ceiling) return `允许上限 ${d.allowed_ceiling}，超出：${(d.excess_roles || []).join('/')}`
+  if (d.note) return d.note
+  return d.offending_recipients?.length
+    ? `名单外收件人：${d.offending_recipients.map(r => r.email).join(', ')}`
+    : '—'
+}
+
+function siteQuery() {
+  const q = new URLSearchParams(siteParam())
+  return q.toString() ? '?' + q.toString() : ''
+}
+
+async function loadSummary() {
+  try { summary.value = await api(`/api/compliance/summary${siteQuery()}`) }
+  catch (e) { ElMessage.error(String(e)) }
+}
+
+async function loadZones() {
+  try {
+    const data = await api(`/api/zones${siteQuery()}`)
+    zones.value = data.zones.map(z => ({ ...z, _entries: [], _newEmail: '', _newRole: '' }))
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function loadFindings() {
+  loadingFindings.value = true
+  try {
+    const params = new URLSearchParams(siteParam())
+    if (statusFilter.value) params.set('status', statusFilter.value)
+    if (zoneFilter.value) params.set('zone_id', zoneFilter.value)
+    const data = await api(`/api/compliance/findings?${params}`)
+    findings.value = data.findings
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { loadingFindings.value = false }
+}
+
+function load() { loadSummary(); loadZones(); loadFindings() }
+
+async function ensureEntries(row) {
+  if (!row._entries.length) {
+    try {
+      const data = await api(`/api/zones/${row.zone_id}/allowlist`)
+      row._entries = data.allowlist
+    } catch (e) { ElMessage.error(String(e)) }
+  }
+}
+
+async function addEntry(row) {
+  const email = (row._newEmail || '').trim()
+  if (!email) return
+  try {
+    await api(`/api/zones/${row.zone_id}/allowlist`, {
+      method: 'POST',
+      body: JSON.stringify({ principal_key: email, principal_type: 'user',
+                             email, max_role: row._newRole || null })
+    })
+    row._newEmail = ''; row._newRole = ''
+    const data = await api(`/api/zones/${row.zone_id}/allowlist`)
+    row._entries = data.allowlist
+    row.allowlist_count = row._entries.length
+    ElMessage.success('已加入允许名单')
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function removeEntry(row, entry) {
+  try {
+    await api(`/api/zones/${row.zone_id}/allowlist/${entry.entry_id}`, { method: 'DELETE' })
+    row._entries = row._entries.filter(e => e.entry_id !== entry.entry_id)
+    row.allowlist_count = row._entries.length
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function importCurrent(row) {
+  row._importing = true
+  try {
+    const r = await api(`/api/zones/${row.zone_id}/import-current`, { method: 'POST' })
+    ElMessage.success(`已导入：新增 ${r.added}，跳过 ${r.skipped}（重复/系统主体）`)
+    const data = await api(`/api/zones/${row.zone_id}/allowlist`)
+    row._entries = data.allowlist
+    row.allowlist_count = row._entries.length
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { row._importing = false }
+}
+
+async function checkZone(row, mode) {
+  if (mode === 'baseline') row._checking = true; else row._liveChecking = true
+  try {
+    const r = await api(`/api/zones/${row.zone_id}/check`, {
+      method: 'POST', body: JSON.stringify({ mode })
+    })
+    const sev = r.by_severity || {}
+    if (!r.findings_count) {
+      ElMessage.success(`✅ ${row.name}：${r.scopes_checked} 个作用域核查完成，零违规`)
+    } else {
+      ElMessage.warning(`${row.name}：发现 ${r.findings_count} 项违规 ` +
+        `(严重 ${sev.critical || 0} / 高危 ${sev.high || 0} / 中危 ${sev.medium || 0})`)
+    }
+    for (const n of r.live_notes || []) ElMessage.info(n)
+    load()
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { row._checking = false; row._liveChecking = false }
+}
+
+async function checkAll() {
+  checkingAll.value = true
+  try {
+    for (const z of zones.value.filter(z => z.enabled)) {
+      await api(`/api/zones/${z.zone_id}/check`, {
+        method: 'POST', body: JSON.stringify({ mode: 'baseline' }) })
+    }
+    ElMessage.success('全部区域基线核查完成')
+    load()
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { checkingAll.value = false }
+}
+
+async function createZone() {
+  creating.value = true
+  try {
+    await api('/api/zones', {
+      method: 'POST',
+      body: JSON.stringify({ ...form.value, site: selectedSite.value })
+    })
+    zoneDialog.value = false
+    form.value = { name: '', folder_path: '', link_policy: 'people', max_role: 'write', description: '' }
+    ElMessage.success('区域已创建。建议先"从当前权限导入"生成初始名单')
+    load()
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { creating.value = false }
+}
+
+async function zoneCommand(cmd, row) {
+  if (cmd === 'toggle') {
+    try {
+      await api(`/api/zones/${row.zone_id}`, {
+        method: 'PUT', body: JSON.stringify({ enabled: !row.enabled }) })
+      load()
+    } catch (e) { ElMessage.error(String(e)) }
+  } else if (cmd === 'delete') {
+    try {
+      await ElMessageBox.confirm(`删除区域「${row.name}」？其允许名单与违规记录将一并删除。`, '删除确认',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+    } catch { return }
+    try {
+      await api(`/api/zones/${row.zone_id}`, { method: 'DELETE' })
+      ElMessage.success('已删除')
+      load()
+    } catch (e) { ElMessage.error(String(e)) }
+  }
+}
+
+async function markStatus(status) {
+  const ids = selection.value.map(f => f.finding_id)
+  try {
+    await api('/api/compliance/findings/status', {
+      method: 'POST', body: JSON.stringify({ finding_ids: ids, status }) })
+    ElMessage.success(`已更新 ${ids.length} 项`)
+    loadFindings(); loadSummary()
+  } catch (e) { ElMessage.error(String(e)) }
+}
+
+async function makeRemediationPlan() {
+  planning.value = true
+  plan.value = null
+  try {
+    plan.value = await api('/api/compliance/remediate', {
+      method: 'POST',
+      body: JSON.stringify({ finding_ids: selection.value.map(f => f.finding_id) })
+    })
+    planDialog.value = true
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { planning.value = false }
+}
+
+async function applyPlan(confirm) {
+  applying.value = true
+  try {
+    const res = await api('/api/apply', {
+      method: 'POST', body: JSON.stringify({ plan: plan.value, confirm })
+    })
+    const s = res.summary
+    if (!confirm) {
+      ElMessage.info(`预览完成：将执行 ${s.executed} 项（未写任何数据）`)
+    } else {
+      ElMessage.success(`执行 ${s.executed} 项：成功 ${s.ok} / 失败 ${s.failed}`)
+      planDialog.value = false
+      load()
+    }
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { applying.value = false }
+}
+
+async function confirmApplyPlan() {
+  try {
+    await ElMessageBox.confirm(
+      `将对区域「${plan.value.zone_name}」执行 ${plan.value.summary.auto_operations} 项写操作` +
+      `（撤销名单外授权 / 撤销或收紧链接）。每步写入审计日志。确认执行？`,
+      '执行确认', { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' })
+  } catch { return }
+  await applyPlan(true)
+}
+
+async function exportReport() {
+  exporting.value = true
+  try {
+    const report = await api(`/api/compliance/report${siteQuery()}`)
+    const blob = new Blob([JSON.stringify(report, null, 2)],
+                          { type: 'application/json;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `compliance-report-${new Date().toISOString().slice(0, 10)}.json`
+    a.click(); URL.revokeObjectURL(a.href)
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { exporting.value = false }
+}
+
+onMounted(() => { if (selectedSite.value) load() })
+watch(selectedSite, () => load())
+onSiteChanged(() => load())
+</script>
+
+<style scoped>
+.el-table :deep(.mono) { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+</style>
