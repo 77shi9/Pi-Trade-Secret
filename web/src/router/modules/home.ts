@@ -30,7 +30,7 @@ const children = [
     path: "/files",
     name: "FileMatrix",
     component: () => import("@/views/governance/FileMatrix.vue"),
-    meta: { title: "文件访问查询", icon: "ri/file-list-line", showLink: true }
+    meta: { title: "例外权限树", icon: "ri/node-tree", showLink: true }
   },
   {
     path: "/compliance",

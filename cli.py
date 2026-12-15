@@ -629,6 +629,57 @@ def cmd_zone(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def cmd_db(args: argparse.Namespace) -> int:
+    """v21.0 — read-friendly database views: list / export."""
+    db_path = Path(args.db)
+    if not db_path.exists():
+        print(f"数据库不存在: {db_path}")
+        return 1
+    conn = connect(db_path)
+    init_schema(conn)
+    try:
+        from store.schema import VIEWS
+
+        if args.action == "views":
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            print(f"Schema v{version} ｜ 视图已固化到数据库，"
+                  f"可用 DB Browser for SQLite 直接浏览\n")
+            descriptions = {
+                "v_latest_runs": "各站点最新全量扫描（内部基础视图）",
+                "v_members": "成员清单（每站点每人：所在组、直接授权数）",
+                "v_granted_folders": "单独授权的文件/文件夹（授权人数/链接数/覆盖数/白名单区域）",
+                "v_grant_details": "授权明细（路径 × 主体 × 角色）",
+                "v_groups": "站点组清单（含成员数）",
+            }
+            for name in VIEWS:
+                count = conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
+                print(f"{name:<20}{count:>8} 行    {descriptions.get(name, '')}")
+            return 0
+
+        if args.action == "export":
+            view = args.view
+            if view not in VIEWS:
+                print(f"未知视图: {view}（可选: {', '.join(VIEWS)}）")
+                return 1
+            import csv
+            rows = conn.execute(f"SELECT * FROM {view}")
+            columns = [d[0] for d in rows.description]
+            out = Path(args.csv) if args.csv else BASE_DIR / "data" / f"{view}.csv"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("w", newline="", encoding="utf-8-sig") as f:
+                writer = csv.writer(f)
+                writer.writerow(columns)
+                writer.writerows(rows.fetchall())
+            print(f"已导出 {view} -> {out}（{out.stat().st_size} 字节，"
+                  f"UTF-8 BOM，Excel 可直接打开）")
+            return 0
+
+        print(f"未知 action: {args.action}")
+        return 1
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -724,6 +775,16 @@ def main(argv: list[str] | None = None) -> int:
                              help="findings：包含全部状态（默认只看 open）")
     zone_parser.add_argument("--json", default=None, help="report：同时写出 JSON 文件")
     zone_parser.set_defaults(func=cmd_zone)
+
+    db_parser = sub.add_parser(
+        "db", help="v21.0 清晰数据库：views（视图清单）/ export（视图导出 CSV）")
+    db_parser.add_argument("action", choices=["views", "export"])
+    db_parser.add_argument("--db", default=str(DEFAULT_DB))
+    db_parser.add_argument("--view", default="v_members",
+                           help="export：要导出的视图名（默认 v_members）")
+    db_parser.add_argument("--csv", default=None,
+                           help="export：输出 CSV 路径（默认 data/<视图名>.csv）")
+    db_parser.set_defaults(func=cmd_db)
 
     args = parser.parse_args(argv)
     return args.func(args)

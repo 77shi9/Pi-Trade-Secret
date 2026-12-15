@@ -289,6 +289,109 @@ INDEXES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
 )
 
+# Read-friendly views over the scan baseline (v21.0, user-requested "清晰数据库"):
+# every view already filters on the per-site latest full scan, so consumers
+# never need to know about run_id. Idempotent, recreated on every connect.
+VIEWS: dict[str, str] = {
+    "v_latest_runs": """
+        CREATE VIEW IF NOT EXISTS v_latest_runs AS
+        SELECT run_id, site_id FROM scan_runs
+        WHERE scan_mode = 'scope_full' AND rowid IN
+          (SELECT MAX(rowid) FROM scan_runs
+           WHERE scan_mode = 'scope_full' GROUP BY site_id)
+    """,
+    "v_members": """
+        CREATE VIEW IF NOT EXISTS v_members AS
+        SELECT m.site_id, m.member_key AS principal_key,
+               COALESCE(NULLIF(m.member_email, ''), p.email) AS email,
+               COALESCE(NULLIF(m.member_name, ''), p.display_name) AS name,
+               COUNT(DISTINCT m.group_id) AS group_count,
+               GROUP_CONCAT(DISTINCT g.group_name) AS groups,
+               (SELECT COUNT(*) FROM role_assignments ra
+                 WHERE ra.principal_key = m.member_key
+                   AND ra.last_seen_run_id IN
+                       (SELECT run_id FROM v_latest_runs WHERE site_id = m.site_id)
+                   AND ra.scope_id IN
+                       (SELECT scope_id FROM permission_scopes WHERE site_id = m.site_id))
+               AS direct_grants
+        FROM site_group_members m
+        LEFT JOIN site_groups g ON g.site_id = m.site_id AND g.group_id = m.group_id
+              AND g.last_seen_run_id IN
+                  (SELECT run_id FROM v_latest_runs WHERE site_id = m.site_id)
+        LEFT JOIN principals p ON p.principal_key = m.member_key
+        WHERE m.last_seen_run_id IN
+                  (SELECT run_id FROM v_latest_runs WHERE site_id = m.site_id)
+        GROUP BY m.site_id, m.member_key
+        UNION ALL
+        SELECT ps.site_id, ra.principal_key, p.email, p.display_name,
+               0 AS group_count, NULL AS groups,
+               (SELECT COUNT(*) FROM role_assignments ra2
+                 WHERE ra2.principal_key = ra.principal_key
+                   AND ra2.last_seen_run_id IN
+                       (SELECT run_id FROM v_latest_runs WHERE site_id = ps.site_id)
+                   AND ra2.scope_id IN
+                       (SELECT scope_id FROM permission_scopes WHERE site_id = ps.site_id))
+               AS direct_grants
+        FROM role_assignments ra
+        JOIN permission_scopes ps ON ps.scope_id = ra.scope_id
+        JOIN v_latest_runs lr ON lr.site_id = ps.site_id AND lr.run_id = ra.last_seen_run_id
+        LEFT JOIN principals p ON p.principal_key = ra.principal_key
+        WHERE ra.principal_key LIKE 'user:%'
+          AND NOT EXISTS
+              (SELECT 1 FROM site_group_members m2
+               WHERE m2.site_id = ps.site_id AND m2.member_key = ra.principal_key
+                 AND m2.last_seen_run_id IN
+                     (SELECT run_id FROM v_latest_runs WHERE site_id = ps.site_id))
+        GROUP BY ps.site_id, ra.principal_key
+    """,
+    "v_granted_folders": """
+        CREATE VIEW IF NOT EXISTS v_granted_folders AS
+        SELECT o.site_id, o.object_key, o.object_type, o.path, o.name,
+               ps.inheriting_count,
+               (SELECT COUNT(*) FROM role_assignments ra
+                 WHERE ra.scope_id = o.object_key
+                   AND ra.last_seen_run_id IN
+                       (SELECT run_id FROM v_latest_runs WHERE site_id = o.site_id))
+               AS grant_count,
+               (SELECT COUNT(*) FROM sharing_links sl
+                 WHERE sl.scope_id = o.object_key
+                   AND sl.last_seen_run_id IN
+                       (SELECT run_id FROM v_latest_runs WHERE site_id = o.site_id))
+               AS link_count,
+               (SELECT GROUP_CONCAT(z.name) FROM protected_zones z
+                 WHERE z.site_id = o.site_id AND z.enabled = 1
+                   AND o.path LIKE z.folder_path || '%') AS zone_names
+        FROM objects o
+        LEFT JOIN permission_scopes ps ON ps.scope_id = o.object_key
+        WHERE o.unique_flag = 1
+          AND o.last_seen_run_id IN
+              (SELECT run_id FROM v_latest_runs WHERE site_id = o.site_id)
+    """,
+    "v_grant_details": """
+        CREATE VIEW IF NOT EXISTS v_grant_details AS
+        SELECT ps.site_id, ps.scope_id, ps.scope_type, ps.root_path AS object_path,
+               ra.principal_key, p.principal_type, p.email AS principal_email,
+               p.display_name AS principal_name, ra.roles, ra.permission_id
+        FROM role_assignments ra
+        JOIN permission_scopes ps ON ps.scope_id = ra.scope_id
+        JOIN v_latest_runs lr ON lr.site_id = ps.site_id AND lr.run_id = ra.last_seen_run_id
+        LEFT JOIN principals p ON p.principal_key = ra.principal_key
+        WHERE p.principal_key IS NULL OR p.principal_type != 'other'
+    """,
+    "v_groups": """
+        CREATE VIEW IF NOT EXISTS v_groups AS
+        SELECT g.site_id, g.group_id, g.group_name, g.is_default_group,
+               (SELECT COUNT(*) FROM site_group_members m
+                 WHERE m.site_id = g.site_id AND m.group_id = g.group_id
+                   AND m.last_seen_run_id IN
+                       (SELECT run_id FROM v_latest_runs WHERE site_id = g.site_id))
+               AS member_count
+        FROM site_groups g
+        WHERE g.last_seen_run_id IN
+              (SELECT run_id FROM v_latest_runs WHERE site_id = g.site_id)
+    """,
+}
+
 TABLE_NAMES = tuple(TABLES)
 
 
@@ -385,25 +488,32 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
 
 
 def init_schema(conn: sqlite3.Connection) -> dict:
-    """Create all tables/indexes on a fresh database; migrate additively otherwise."""
+    """Create all tables/indexes on a fresh database; migrate additively otherwise.
+
+    Read-friendly VIEWS are version-independent: they are idempotent
+    (CREATE VIEW IF NOT EXISTS) and are ensured on EVERY connect, so old
+    databases pick them up without a version bump.
+    """
     current = conn.execute("PRAGMA user_version").fetchone()[0]
-    if current >= SCHEMA_VERSION:
-        return {"schema_version": current, "already_initialized": True, "migrated_from": current}
     migrated_from = current
-    if current == 0:
-        # fresh database: CREATE statements already carry the latest columns
-        for statement in TABLES.values():
-            conn.execute(statement)
-        for statement in INDEXES:
-            conn.execute(statement)
-    else:
-        # existing database: apply additive migrations only (never re-create)
-        for version in range(current, SCHEMA_VERSION):
-            for statement in MIGRATIONS.get(version + 1, ()):
+    if current < SCHEMA_VERSION:
+        if current == 0:
+            # fresh database: CREATE statements already carry the latest columns
+            for statement in TABLES.values():
                 conn.execute(statement)
-    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            for statement in INDEXES:
+                conn.execute(statement)
+        else:
+            # existing database: apply additive migrations only (never re-create)
+            for version in range(current, SCHEMA_VERSION):
+                for statement in MIGRATIONS.get(version + 1, ()):
+                    conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    for statement in VIEWS.values():
+        conn.execute(statement)
     conn.commit()
-    return {"schema_version": SCHEMA_VERSION, "already_initialized": False,
+    return {"schema_version": SCHEMA_VERSION,
+            "already_initialized": migrated_from >= SCHEMA_VERSION,
             "migrated_from": migrated_from}
 
 
@@ -446,11 +556,15 @@ def get_latest_full_run(conn: sqlite3.Connection,
 
 
 def schema_status(conn: sqlite3.Connection) -> dict:
-    """Read-only schema inventory (tables + row counts + user_version)."""
+    """Read-only schema inventory (tables + views row counts + user_version)."""
     tables = {}
     for name in TABLE_NAMES:
         tables[name] = conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
+    views = {}
+    for name in VIEWS:
+        views[name] = conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
     return {
         "schema_version": conn.execute("PRAGMA user_version").fetchone()[0],
         "tables": tables,
+        "views": views,
     }

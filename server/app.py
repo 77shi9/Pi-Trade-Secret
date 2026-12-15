@@ -23,6 +23,7 @@ from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               allowlist_candidates, remove_allow_entry,
                               update_allow_entry, update_zone, zone_in_baseline)
 from query.files import file_access, list_folders, list_sites, search_files
+from query.tree import build_exception_tree
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
                              diff_snapshots, list_snapshots, rename_snapshot)
@@ -584,6 +585,21 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         conn = open_db()
         try:
             return {"sites": list_sites(conn)}
+        finally:
+            conn.close()
+
+    @app.get("/api/tree")
+    def exception_tree(site: str | None = Query(default=None)) -> dict:
+        """Exception permission tree (resource-manager style, v21.0)."""
+        conn = open_db()
+        try:
+            site_id = site or _latest_site_id(conn)
+            if not site_id:
+                raise HTTPException(400, "无法确定站点（请先扫描或选择站点）")
+            try:
+                return build_exception_tree(conn, site_id)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
         finally:
             conn.close()
 
