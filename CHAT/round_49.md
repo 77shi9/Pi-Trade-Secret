@@ -85,3 +85,6 @@ python cli.py db views
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 49 回复"` → `git push`）
+
+
+ 解决问题 3：治理操作台"选人 → 权限清单 → 勾选清理"（计划表 D4–D5）
