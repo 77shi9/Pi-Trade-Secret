@@ -23,7 +23,9 @@ from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               allowlist_candidates, remove_allow_entry,
                               update_allow_entry, update_zone, zone_in_baseline)
 from query.files import file_access, list_folders, list_sites, search_files
+from query.offboarding import principal_grants
 from query.tree import build_exception_tree
+from remediate.selective import build_selective_plan
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
                              diff_snapshots, list_snapshots, rename_snapshot)
@@ -105,6 +107,11 @@ class FindingStatusBody(BaseModel):
 
 class RemediateBody(BaseModel):
     finding_ids: list[int]
+
+
+class SelectiveRemediateBody(BaseModel):
+    principal_key: str
+    selection: list[dict]
 
 
 class AllowUpdateBody(BaseModel):
@@ -598,6 +605,33 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 raise HTTPException(400, "无法确定站点（请先扫描或选择站点）")
             try:
                 return build_exception_tree(conn, site_id)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    # ------------------------------------------------ selective (v21.1) --
+    @app.get("/api/principals/{principal_key}/grants")
+    def principal_grants_api(principal_key: str,
+                             site: str | None = Query(default=None)) -> dict:
+        """Unified permission inventory of ANY principal (user / group)."""
+        conn = open_db()
+        try:
+            try:
+                return principal_grants(conn, principal_key, site_id=site or None)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.post("/api/grants/remediate")
+    def grants_remediate(body: SelectiveRemediateBody) -> dict:
+        """Ticked permissions -> cleanup plan (preview; apply needs confirm)."""
+        conn = open_db()
+        try:
+            try:
+                return build_selective_plan(conn, body.principal_key,
+                                            body.selection)
             except ValueError as error:
                 raise HTTPException(400, str(error))
         finally:
