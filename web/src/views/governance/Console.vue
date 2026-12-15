@@ -62,7 +62,9 @@
           <el-table :data="grantsReport.grants" size="small" border
                     @selection-change="s => selGrants = s" ref="grantTable">
             <el-table-column type="selection" width="40" />
-            <el-table-column prop="root_path" label="位置" min-width="240" class="mono" />
+            <el-table-column label="位置" min-width="160" class="mono">
+              <template #default="{row}"><PathText :path="row.root_path" /></template>
+            </el-table-column>
             <el-table-column prop="roles" label="角色" width="110" />
             <el-table-column label="方式" width="90">
               <template #default="{row}">
@@ -99,7 +101,9 @@
             <el-table :data="grantsReport.links" size="small" border
                       @selection-change="s => selLinks = s" ref="linkTable">
               <el-table-column type="selection" width="40" />
-              <el-table-column prop="root_path" label="位置" min-width="220" class="mono" />
+              <el-table-column label="位置" min-width="160" class="mono">
+              <template #default="{row}"><PathText :path="row.root_path" /></template>
+            </el-table-column>
               <el-table-column label="链接" width="150">
                 <template #default="{row}">
                   {{ row.link_type }} / {{ { anonymous: '任何人', organization: '全组织', users: '指定人' }[row.link_scope] || row.link_scope }}
@@ -141,7 +145,10 @@
           </template>
         </el-table-column>
         <el-table-column label="目标" min-width="220">
-          <template #default="{row}">{{ row.path || row.group || row.principal_key || row.link_id || '' }}</template>
+          <template #default="{row}">
+            <PathText v-if="row.path" :path="row.path" />
+            <span v-else>{{ row.group || row.principal_key || row.link_id || '' }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="影响面" min-width="170">
           <template #default="{row}">
@@ -178,6 +185,7 @@ import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 const listTab = ref('members')
 const listFilter = ref('')

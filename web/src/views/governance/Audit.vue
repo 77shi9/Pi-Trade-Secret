@@ -14,7 +14,7 @@
         <el-table-column prop="target_email" label="目标成员" min-width="180" />
         <el-table-column prop="action_type" label="操作" min-width="220" />
         <el-table-column label="对象" min-width="260">
-          <template #default="{row}">{{ row.object_path || '—' }}</template>
+          <template #default="{row}"><PathText :path="row.object_path" /></template>
         </el-table-column>
         <el-table-column label="方式" width="80">
           <template #default="{row}">{{ row.http_method || '—' }}</template>
@@ -45,6 +45,7 @@
 import { onSiteChanged } from '@/siteState'
 import { onMounted, ref } from 'vue'
 import { api, fmt } from '@/api/governance'
+import PathText from '@/components/governance/PathText.vue'
 
 const entries = ref([])
 

@@ -20,10 +20,10 @@
                     style="margin:0 6px 6px 0">{{ g.group_name }}</el-tag>
             <div v-if="row.direct_grants.length" class="section-title">直接授权</div>
             <div v-for="(g, i) in row.direct_grants" :key="'d'+i" class="mono"
-                 style="margin-bottom:4px">{{ g.path }} — {{ g.roles }}</div>
+                 style="margin-bottom:4px"><PathText :path="g.path" /> — {{ g.roles }}</div>
             <div v-if="row.links.length" class="section-title">共享链接</div>
             <div v-for="(l, i) in row.links" :key="'l'+i" class="mono"
-                 style="margin-bottom:4px">{{ l.path }} — {{ l.link_type }}/{{ l.link_scope }}</div>
+                 style="margin-bottom:4px"><PathText :path="l.path" /> — {{ l.link_type }}/{{ l.link_scope }}</div>
             <span v-if="row.links_owned" class="mono">创建过 {{ row.links_owned }} 条链接</span>
           </div>
         </template>
@@ -68,6 +68,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 import { useRouter } from 'vue-router'
 const router = useRouter()

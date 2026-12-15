@@ -62,9 +62,9 @@
             <el-tag v-if="!row.enabled" size="small" type="info" style="margin-left:6px">已停用</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="folder_path" label="目录" min-width="260" class="mono">
+        <el-table-column label="目录" min-width="170" class="mono">
           <template #default="{row}">
-            {{ row.folder_path }}
+            <PathText :path="row.folder_path" />
             <el-tag v-if="!row.in_baseline" size="small" type="warning" style="margin-left:6px"
                     title="底账中未找到该路径，请检查拼写或先重新扫描">底账未找到</el-tag>
           </template>
@@ -125,7 +125,7 @@
     <!-- 允许名单管理 -->
     <el-dialog v-model="allowDialog" :title="`👥 允许名单 —— ${allowZone?.name || ''}`" width="820px">
       <div class="dim" style="font-size:13px;margin-bottom:10px">
-        <span class="mono">{{ allowZone?.folder_path }}</span>
+        <PathText :path="allowZone?.folder_path" />
         <el-tag size="small" style="margin-left:10px">链接政策：{{ { none: '禁止', people: '指定人', any: '宽松' }[allowZone?.link_policy] }}</el-tag>
         <el-tag size="small" style="margin-left:6px">权限上限：{{ allowZone?.max_role }}</el-tag>
       </div>
@@ -230,7 +230,9 @@
         <el-table-column label="区域" width="130">
           <template #default="{row}">{{ row.zone_name }}</template>
         </el-table-column>
-        <el-table-column prop="object_path" label="位置" min-width="220" class="mono" />
+        <el-table-column label="位置" min-width="170" class="mono">
+          <template #default="{row}"><PathText :path="row.object_path" /></template>
+        </el-table-column>
         <el-table-column label="主体 / 链接" min-width="200">
           <template #default="{row}">
             <span v-if="row.principal_email" style="font-weight:600">{{ row.principal_email }}</span>
@@ -315,7 +317,10 @@
           </template>
         </el-table-column>
         <el-table-column label="目标" min-width="220">
-          <template #default="{row}">{{ row.path || row.principal_email || row.principal_key || row.link_id || '' }}</template>
+          <template #default="{row}">
+            <PathText v-if="row.path" :path="row.path" />
+            <span v-else>{{ row.principal_email || row.principal_key || row.link_id || '' }}</span>
+          </template>
         </el-table-column>
         <el-table-column prop="note" label="说明" min-width="200" />
         <el-table-column label="手动" width="110">
@@ -346,6 +351,7 @@ import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 const zones = ref([])
 const summary = ref(null)

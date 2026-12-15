@@ -48,7 +48,7 @@
         </template>
         <template v-if="access">
           <div class="mono" style="font-size:13px;margin-bottom:10px;word-break:break-all">
-            {{ access.file?.path || selected?.path }}
+            <PathText :path="access.file?.path || selected?.path" />
           </div>
           <el-alert v-if="access.mode === 'inherited'" type="info" :closable="false"
                     style="margin-bottom:10px"
@@ -89,6 +89,7 @@ import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
 import { siteParam, selectedSite, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 import PermissionMatrix from '@/components/governance/PermissionMatrix.vue'
 
 const tree = ref(null)

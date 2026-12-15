@@ -29,7 +29,7 @@
             </template>
           </el-table-column>
           <el-table-column label="路径" min-width="500">
-            <template #default="{row}"><span class="mono">{{ row.path }}</span></template>
+            <template #default="{row}"><PathText :path="row.path" /></template>
           </el-table-column>
         </el-table>
       </template>
@@ -48,6 +48,7 @@ import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import { onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 const chart = ref(null)
 const removals = ref([])

@@ -26,7 +26,7 @@
 
       <el-table :data="result.removed" size="small" stripe border style="margin-top:12px">
         <el-table-column label="🔴 移除" min-width="120"><template #default="{row}">{{ row.grant_kind }}</template></el-table-column>
-        <el-table-column prop="object_path" label="位置" min-width="320" />
+        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.object_path" /></template></el-table-column>
         <el-table-column prop="principal_email" label="成员" min-width="200">
           <template #default="{row}">{{ row.principal_email || row.principal_key }}</template>
         </el-table-column>
@@ -34,7 +34,7 @@
       </el-table>
       <el-table :data="result.added" size="small" stripe border style="margin-top:12px">
         <el-table-column label="🟢 新增" min-width="120"><template #default="{row}">{{ row.grant_kind }}</template></el-table-column>
-        <el-table-column prop="object_path" label="位置" min-width="320" />
+        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.object_path" /></template></el-table-column>
         <el-table-column prop="principal_email" label="成员" min-width="200">
           <template #default="{row}">{{ row.principal_email || row.principal_key }}</template>
         </el-table-column>
@@ -42,7 +42,7 @@
       </el-table>
       <el-table :data="result.changed" size="small" stripe border style="margin-top:12px">
         <el-table-column label="🟡 变化" min-width="120"><template #default="{row}">{{ row.before.grant_kind }}</template></el-table-column>
-        <el-table-column label="位置" min-width="320"><template #default="{row}">{{ row.before.object_path }}</template></el-table-column>
+        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.before.object_path" /></template></el-table-column>
         <el-table-column label="成员" min-width="200"><template #default="{row}">{{ row.before.principal_key }}</template></el-table-column>
         <el-table-column label="前 → 后" min-width="160">
           <template #default="{row}">{{ row.before.roles }} → {{ row.after.roles }}</template>
@@ -58,6 +58,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 import { useRoute, useRouter } from 'vue-router'
 const route = useRoute()

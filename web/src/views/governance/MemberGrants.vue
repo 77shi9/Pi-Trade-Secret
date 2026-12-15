@@ -15,7 +15,9 @@
         <el-table-column label="类型" width="90">
           <template #default="{row}"><el-tag size="small">{{ row.scope_type }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="root_path" label="位置" min-width="360" class="mono" />
+        <el-table-column label="位置" min-width="170" class="mono">
+          <template #default="{row}"><PathText :path="row.root_path" /></template>
+        </el-table-column>
         <el-table-column label="角色" width="120">
           <template #default="{row}"><RoleTag :role="row.roles" /></template>
         </el-table-column>
@@ -36,7 +38,7 @@
       <div class="section-title">共享链接</div>
       <el-empty v-if="!report.sharing_links.length" description="无" :image-size="40" />
       <el-table v-else :data="report.sharing_links" size="small" stripe border>
-        <el-table-column label="位置" min-width="320"><template #default="{row}">{{ row.root_path }}</template></el-table-column>
+        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.root_path" /></template></el-table-column>
         <el-table-column label="类型" width="140">
           <template #default="{row}">{{ row.link_type }} / {{ row.link_scope }}</template>
         </el-table-column>
@@ -55,7 +57,9 @@
       <el-table :data="report.via_group_access" size="small" stripe border>
         <el-table-column prop="group_name" label="组" min-width="200" />
         <el-table-column prop="roles" label="角色" width="110" />
-        <el-table-column prop="root_path" label="作用域" min-width="300" />
+        <el-table-column label="作用域" min-width="170">
+          <template #default="{row}"><PathText :path="row.root_path" /></template>
+        </el-table-column>
         <el-table-column prop="inheriting_count" label="覆盖对象数" width="110" />
       </el-table>
 
@@ -68,7 +72,10 @@
         <el-table-column prop="op" label="操作" min-width="220" />
         <el-table-column label="方式" width="80"><template #default="{row}">{{ row.method || '—' }}</template></el-table-column>
         <el-table-column label="目标" min-width="280">
-          <template #default="{row}">{{ row.path || row.group || row.link || '' }}</template>
+          <template #default="{row}">
+            <PathText v-if="row.path" :path="row.path" />
+            <span v-else>{{ row.group || row.link || '' }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="说明" min-width="180">
           <template #default="{row}">{{ row.note || row.roles || '' }}</template>
@@ -85,6 +92,7 @@ import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
 import RoleTag from '@/components/governance/RoleTag.vue'
 import PageHeader from '@/components/governance/PageHeader.vue'
+import PathText from '@/components/governance/PathText.vue'
 
 import { useRoute } from 'vue-router'
 const route = useRoute()
