@@ -313,3 +313,127 @@ def via_group_summary(report: dict) -> list[dict]:
         entry["scope_count"] += 1
         entry["inheriting_objects"] += int(row["inheriting_count"] or 0)
     return sorted(summary.values(), key=lambda r: -r["scope_count"])
+
+def principal_grants(conn: sqlite3.Connection, principal_key: str,
+                     site_id: str | None = None) -> dict:
+    """v21.1 — unified permission inventory for ANY principal (user / group).
+
+    Powers the console's "pick member or group -> see every permission ->
+    tick and clean up" flow. Returns:
+      principal          {principal_key, principal_type, email, display_name}
+      grants             role assignments with scope context + automatability:
+                         auto 'graph' | 'rest' | 'manual', covered_objects
+                         (scope itself + inheriting descendants)
+      group_memberships  users only (group_id/group_name/member_login)
+      links              users only (recipient or owner, with link metadata)
+      group_member_count groups only (blast radius of removing the grant)
+    """
+    from store.schema import get_latest_full_runs
+
+    principal_key = str(principal_key or "").strip()
+    if principal_key.startswith("user:"):
+        principal_key = "user:" + principal_key[5:].strip().lower()
+    ptype = ("user" if principal_key.startswith("user:")
+             else "spgroup" if principal_key.startswith("spgroup:")
+             else "m365group" if principal_key.startswith("m365group:") else "other")
+    prow = conn.execute(
+        "SELECT principal_key, principal_type, email, display_name "
+        "FROM principals WHERE principal_key = ?", (principal_key,)).fetchone()
+    info = dict(prow) if prow else {
+        "principal_key": principal_key, "principal_type": ptype,
+        "email": None, "display_name": None}
+
+    runs = get_latest_full_runs(conn, site_id)
+    if not runs:
+        raise ValueError("尚无扫描数据（先运行 cli.py scan）")
+    run_ph = ",".join("?" for _ in runs)
+    params: list = [principal_key, *runs] + ([site_id] if site_id else [])
+
+    grants = []
+    first_site = site_id
+    for row in conn.execute(
+        "SELECT ra.scope_id, ps.scope_type, ps.root_path, ps.inheriting_count, "
+        "ps.site_id, ps.graph_drive_id, ps.graph_item_id, "
+        "ra.roles, ra.permission_id, ra.principal_id, "
+        "o.list_id, o.item_id "
+        "FROM role_assignments ra "
+        "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
+        "LEFT JOIN objects o ON o.object_key = ra.scope_id "
+        f"WHERE ra.principal_key = ? AND ra.last_seen_run_id IN ({run_ph}) "
+        + ("AND ps.site_id = ?" if site_id else "") +
+        " ORDER BY ps.root_path",
+        params):
+        g = dict(row)
+        drive, item = g.pop("graph_drive_id"), g.pop("graph_item_id")
+        if drive and g["permission_id"] and (item or g["scope_type"] == "library"):
+            method = "graph"
+        elif g["scope_type"] == "site" or g["principal_id"]:
+            method = "rest"
+        else:
+            method = "manual"
+        g["auto"] = method
+        g["covered_objects"] = (g["inheriting_count"] or 0) + 1
+        grants.append(g)
+        if first_site is None:
+            first_site = g["site_id"]
+
+    member_count = None
+    if ptype == "spgroup" and first_site:
+        try:
+            gid = int(principal_key.split(":", 1)[1])
+            member_count = conn.execute(
+                "SELECT COUNT(*) FROM site_group_members "
+                f"WHERE site_id = ? AND group_id = ? AND last_seen_run_id IN ({run_ph})",
+                [first_site, gid, *runs]).fetchone()[0]
+        except (ValueError, IndexError):
+            member_count = None
+
+    memberships: list[dict] = []
+    links: list[dict] = []
+    email = str((info.get("email") or "")
+                or (principal_key[5:] if ptype == "user" else "")).strip().lower()
+    if ptype == "user" and email:
+        memberships = [dict(r) for r in conn.execute(
+            "SELECT m.group_id, g.group_name, m.member_login "
+            "FROM site_group_members m "
+            "JOIN site_groups g ON g.site_id = m.site_id AND g.group_id = m.group_id "
+            f"WHERE (m.member_key = ? OR m.member_email = ?) "
+            f"AND m.last_seen_run_id IN ({run_ph}) "
+            + ("AND m.site_id = ?" if site_id else "") +
+            " ORDER BY g.group_name",
+            [principal_key, email, *runs] + ([site_id] if site_id else []))]
+        for row in conn.execute(
+            "SELECT sl.link_id, sl.link_type, sl.link_scope, sl.web_url, "
+            "sl.recipients_json, sl.recipient_count, sl.owner_email, "
+            "ps.root_path, ps.scope_type "
+            "FROM sharing_links sl "
+            "JOIN permission_scopes ps ON ps.scope_id = sl.scope_id "
+            f"WHERE (sl.owner_email = ? OR sl.recipients_json LIKE ?) "
+            f"AND sl.last_seen_run_id IN ({run_ph}) "
+            + ("AND ps.site_id = ?" if site_id else "") +
+            " ORDER BY ps.root_path",
+            [email, f"%{email}%", *runs] + ([site_id] if site_id else [])):
+            recipients = json.loads(row["recipients_json"] or "[]")
+            is_recipient = any(
+                isinstance(r, dict) and isinstance(r.get("user"), dict)
+                and str(r["user"].get("email", "")).strip().lower() == email
+                for r in recipients)
+            is_owner = str(row["owner_email"] or "").strip().lower() == email
+            if not (is_recipient or is_owner):
+                continue  # LIKE substring match only — verify precisely
+            links.append({
+                "link_id": row["link_id"], "link_type": row["link_type"],
+                "link_scope": row["link_scope"], "web_url": row["web_url"],
+                "recipient_count": int(row["recipient_count"] or 0),
+                "owner_email": row["owner_email"],
+                "root_path": row["root_path"], "scope_type": row["scope_type"],
+                "is_recipient": is_recipient, "is_owner": is_owner,
+            })
+
+    return {
+        "principal": info,
+        "grants": grants,
+        "group_memberships": memberships,
+        "links": links,
+        "group_member_count": member_count,
+    }

@@ -1,6 +1,32 @@
 s3scope 版本日志（每次推送一个新版本，最新在同顶部）
 =====================================================
 
+██ v21.1 | 2026-12-14 | 治理操作台：选人 → 权限清单 → 勾选清理（round 48 问题 3）██
+
+  query/offboarding.py + principal_grants（任意主体统一授权查询）：
+    + 用户/站点组/M365组 通用——授权行带 auto（graph/rest/manual 可自动化判定）
+      与 covered_objects（作用域自身 + 继承下游）影响面
+    + 用户额外返回组成员身份（含 member_login，供移出组）与共享链接
+      （收件人/创建者身份）；组主体返回 group_member_count 爆炸半径
+
+  remediate/selective.py 按勾选生成方案（三种勾选类型）：
+    + grant        撤销单条授权（graph/rest；无路径转 review 人工，不再报错）
+    + group_member 将用户移出站点组（REST removebyloginname）
+    + link         从指定人链接收件人移除（PATCH 保留他人）/
+                  整链接撤销（末位收件人或 anyone/组织盲区链接）
+    + 每步带 impact 影响面（覆盖对象数/组内人数），方案结构完全兼容
+      apply.execute_plan（dry-run 默认 + confirm + 审计）
+
+  API: GET /api/principals/{key}/grants + POST /api/grants/remediate
+  前端: 治理操作台重写为三步流——左侧成员/组搜索列表（点选）→
+    右侧权限清单三段勾选（直接授权/组成员身份/链接，标注自动化方式与影响面）→
+    生成方案 → 预览/确认执行；执行后自动刷新该主体权限与列表
+  测试: 129 个全过（新增 10 个：任意主体查询/三种勾选类型/链接
+    保留他人收件人/末位收件人整撤/无效项转人工/API+dry-run+确认执行）；
+    pyflakes 全清；前端构建通过
+  注: 第二次踩 FastAPI 同类坑——Pydantic 模型定义在 create_app 内部会被
+    降级为 query 参数（422），必须模块级；SelectiveRemediateBody 已移至模块级
+
 ██ v21.0 | 2026-12-14 | 例外权限树 + 清晰数据库视图（round 48 反馈 2/4 落地）██
 
 用户确认的方案：问题 2 采用"例外权限树"；问题 4 采用零风险视图；
