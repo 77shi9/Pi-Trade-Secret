@@ -54,3 +54,6 @@ python -m server      # Ctrl+F5（务必重启后端 + 强刷浏览器）
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 51 回复"` → `git push`）
+
+
+功能基本实现，但是为什么yong.hu@danfoss.com有62个直接授权，因为管理员应该直接授予我一个文件夹权限，就是/sites/BPHERDEEngineering/Shared Documents/General  其他的子文件夹应该是直接继承的，为什么会全部出现？
