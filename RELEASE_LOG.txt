@@ -1,6 +1,22 @@
 s3scope 版本日志（每次推送一个新版本，最新在同顶部）
 =====================================================
 
+██ v21.2 | 2026-12-14 | 🔴 修复操作台右侧权限清单不渲染（round 50 反馈）██
+
+  🔴 根因: Console.vue 模板变量名写错——右侧面板引用 report.grants，
+        但数据存在 grantsReport。点击成员后模板抛
+        "Cannot read properties of undefined"，右侧整体渲染失败，
+        用户只能看到左侧列表。129 个后端测试全过也拦不住——
+        模板运行时错误只有浏览器里才炸（第二轮同类教训：
+        上一轮的 Pydantic-in-factory 是后端对应面）
+  修复: 模板全部改为 grantsReport.*；成员徽标改用接口保证存在的
+        group_count/direct_grant_count 字段
+  加固: 新增 tools/console_smoke.py —— Playwright 无头浏览器真流程冒烟
+        （列表→点人→清单渲染→勾选→生成方案→dry-run），以后每次
+        前端改动都跑，模板级错误不再漏网。实测 PASS，零浏览器报错
+  回答用户疑问: 操作台与白名单合规完全独立（各自模块/接口/页面），
+        只共用 apply 执行器与审计；操作台清理后，白名单重新核查会同步反映
+
 ██ v21.1 | 2026-12-14 | 治理操作台：选人 → 权限清单 → 勾选清理（round 48 问题 3）██
 
   query/offboarding.py + principal_grants（任意主体统一授权查询）：

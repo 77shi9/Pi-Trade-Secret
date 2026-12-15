@@ -24,9 +24,9 @@
               <div style="font-weight:600">{{ m.name || m.email || m.key }}</div>
               <div class="dim" style="font-size:12px">{{ m.email || m.key }}</div>
               <div style="margin-top:4px">
-                <el-tag size="small" type="info" v-if="m.groups?.length">{{ m.groups.length }} 组</el-tag>
-                <el-tag size="small" type="warning" v-if="m.direct_grants?.length" style="margin-left:4px">
-                  {{ m.direct_grants.length }} 直接授权</el-tag>
+                <el-tag size="small" type="info" v-if="m.group_count">{{ m.group_count }} 组</el-tag>
+                <el-tag size="small" type="warning" v-if="m.direct_grant_count" style="margin-left:4px">
+                  {{ m.direct_grant_count }} 直接授权</el-tag>
                 <el-tag size="small" v-if="m.links_owned" style="margin-left:4px">{{ m.links_owned }} 链接</el-tag>
               </div>
             </div>
@@ -58,8 +58,8 @@
         </template>
         <template v-if="selectedKey && grantsReport">
           <!-- 直接授权 -->
-          <div class="section-title">直接授权（{{ report.grants.length }}）</div>
-          <el-table :data="report.grants" size="small" border
+          <div class="section-title">直接授权（{{ grantsReport.grants.length }}）</div>
+          <el-table :data="grantsReport.grants" size="small" border
                     @selection-change="s => selGrants = s" ref="grantTable">
             <el-table-column type="selection" width="40" />
             <el-table-column prop="root_path" label="位置" min-width="240" class="mono" />
@@ -77,10 +77,10 @@
           </el-table>
 
           <!-- 组成员身份（仅用户） -->
-          <template v-if="report.group_memberships.length">
+          <template v-if="grantsReport.group_memberships.length">
             <div class="section-title" style="margin-top:14px">
-              站点组成员身份（{{ report.group_memberships.length }}）</div>
-            <el-table :data="report.group_memberships" size="small" border
+              站点组成员身份（{{ grantsReport.group_memberships.length }}）</div>
+            <el-table :data="grantsReport.group_memberships" size="small" border
                       @selection-change="s => selGroups = s" ref="groupTable">
               <el-table-column type="selection" width="40" />
               <el-table-column prop="group_name" label="组" min-width="180" />
@@ -94,9 +94,9 @@
           </template>
 
           <!-- 共享链接（仅用户） -->
-          <template v-if="report.links.length">
-            <div class="section-title" style="margin-top:14px">共享链接（{{ report.links.length }}）</div>
-            <el-table :data="report.links" size="small" border
+          <template v-if="grantsReport.links.length">
+            <div class="section-title" style="margin-top:14px">共享链接（{{ grantsReport.links.length }}）</div>
+            <el-table :data="grantsReport.links" size="small" border
                       @selection-change="s => selLinks = s" ref="linkTable">
               <el-table-column type="selection" width="40" />
               <el-table-column prop="root_path" label="位置" min-width="220" class="mono" />
