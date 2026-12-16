@@ -267,6 +267,11 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="" width="70">
+          <template #default="{row}">
+            <el-button size="small" link type="primary" @click="openDetail(row)">详情</el-button>
+          </template>
+        </el-table-column>
       </el-table>
       <el-empty v-if="!loadingFindings && !findings.length"
                 description="✅ 没有违规记录 —— 白名单之内，一切干净" :image-size="60" />
@@ -311,6 +316,59 @@
         <el-button type="primary" :loading="creating" @click="createZone">创建</el-button>
       </template>
     </el-dialog>
+
+    <!-- 违规详情抽屉 -->
+    <el-drawer v-model="detailDrawer" title="违规详情" size="440px">
+      <template v-if="detailRow">
+        <div class="detail-block">
+          <div class="detail-label">检测结果</div>
+          <div>
+            <el-tag size="small" :type="sevType(detailRow.severity)" effect="dark">{{ sevLabel(detailRow.severity) }}</el-tag>
+            <el-tag size="small" style="margin-left:6px">{{ typeLabel(detailRow.finding_type) }}</el-tag>
+          </div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">区域</div>
+          <div>{{ detailRow.zone_name }}</div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">资源完整路径</div>
+          <div class="mono" style="word-break:break-all">{{ detailRow.object_path || '—' }}</div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">授权主体</div>
+          <div>{{ detailRow.principal_email || detailRow.principal_name || detailRow.principal_key || '—' }}
+            <span v-if="detailRow.principal_key" class="mono dim">（{{ detailRow.principal_key }}）</span></div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">权限</div>
+          <div>{{ detailRow.roles || '—' }}</div>
+        </div>
+        <div class="detail-block" v-if="detailRow.link_id">
+          <div class="detail-label">链接</div>
+          <div class="mono">ID {{ detailRow.link_id }} · {{ detailRow.link_type }} /
+            {{ { anonymous: '任何人', organization: '全组织', users: '指定人' }[detailRow.link_scope] || detailRow.link_scope }}</div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">触发规则</div>
+          <div>{{ detailText(detailRow) || '—' }}</div>
+          <div v-for="(v, k) in detailRow.detail" :key="k" class="dim mono"
+               style="font-size:12px;margin-top:4px;word-break:break-all">{{ k }}: {{ JSON.stringify(v) }}</div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">治理状态</div>
+          <div>
+            <el-tag size="small" :type="govTagType(detailRow.status)">{{ GOV_STATUS[detailRow.status]?.label || detailRow.status }}</el-tag>
+            <span class="dim" style="margin-left:6px">{{ GOV_STATUS[detailRow.status]?.hint }}</span>
+          </div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">核查来源</div>
+          <div>{{ detailRow.check_mode === 'live' ? '实时核查' : '基线核查' }} · {{ fmt(detailRow.checked_at, true) }}</div>
+          <div class="dim mono" style="font-size:12px">{{ detailRow.check_run_id }}</div>
+        </div>
+      </template>
+    </el-drawer>
 
     <!-- 清除方案预览 -->
     <el-dialog v-model="planDialog" title="清除方案预览" width="760px">
@@ -366,6 +424,10 @@ const zones = ref([])
 const summary = ref(null)
 const findings = ref([])
 const selection = ref([])
+const detailDrawer = ref(false)
+const detailRow = ref(null)
+
+function openDetail(row) { detailRow.value = row; detailDrawer.value = true }
 const statusFilter = ref('open')
 const zoneFilter = ref(null)
 const loadingFindings = ref(false)
@@ -693,5 +755,10 @@ onSiteChanged(() => load())
 </script>
 
 <style scoped>
+.detail-block { margin-bottom: 14px; }
+.detail-label {
+  font-size: 12px; color: #9ca3af; font-weight: 600; margin-bottom: 4px;
+  text-transform: uppercase; letter-spacing: .3px;
+}
 .el-table :deep(.mono) { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 </style>

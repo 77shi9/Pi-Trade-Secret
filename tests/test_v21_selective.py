@@ -22,6 +22,12 @@ from store.schema import connect, init_schema
 from tests.test_m1_scanner import FakeClient
 
 
+def _latest_run(conn) -> str:
+    return conn.execute(
+        "SELECT run_id FROM scan_runs WHERE scan_mode='scope_full' "
+        "ORDER BY started_at DESC, rowid DESC LIMIT 1").fetchone()["run_id"]
+
+
 class SelectiveTestBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -38,6 +44,32 @@ class SelectiveTestBase(unittest.TestCase):
     def tearDownClass(cls):
         cls.conn.close()
         cls.tmp.cleanup()
+
+
+class GroupsLinkMatchTest(SelectiveTestBase):
+    """v21.5: SharingLinks.* 系统组通过"组授权所在作用域"关联到共享链接。"""
+
+    def test_system_group_link_match(self):
+        run_id = _latest_run(self.conn)
+        self.conn.execute(
+            "INSERT INTO site_groups(site_id, group_id, group_name, "
+            "is_default_group, first_seen_run_id, last_seen_run_id) "
+            "VALUES ('WEB1', 99, 'SharingLinks.abc12345-6789-dead-beef-000000000000."
+            "Flexible.ffff1111-2222-3333-4444-555566667777', 0, ?, ?)", (run_id, run_id))
+        self.conn.execute(
+            "INSERT INTO role_assignments(scope_id, principal_key, roles, "
+            "permission_id, first_seen_run_id, last_seen_run_id) "
+            "VALUES ('web', 'spgroup:99', 'read', 'p3', ?, ?)", (run_id, run_id))
+        self.conn.commit()
+        r = self.client.get("/api/groups", params={"site": "WEB1"})
+        self.assertEqual(r.status_code, 200)
+        g99 = next(g for g in r.json()["groups"] if g["group_id"] == 99)
+        self.assertTrue(g99["is_system"])
+        self.assertEqual(g99["link_url"], "https://l")   # web 作用域上的组织链接 p3
+        # 清理种子，避免影响其他用例
+        self.conn.execute("DELETE FROM site_groups WHERE group_id = 99")
+        self.conn.execute("DELETE FROM role_assignments WHERE principal_key = 'spgroup:99'")
+        self.conn.commit()
 
 
 class PrincipalGrantsTest(SelectiveTestBase):

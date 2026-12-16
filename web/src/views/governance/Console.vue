@@ -128,13 +128,33 @@
         </template>
         <el-empty v-else-if="!loadingGrants" description="左侧选择成员或组后显示其权限"
                   :image-size="60" />
+
+        <el-alert v-if="lastResult" type="success" :closable="true" style="margin-top:12px"
+                  @close="lastResult = null">
+          <template #title>
+            上次执行：成功 {{ lastResult.ok }} / 失败 {{ lastResult.failed }}
+            <el-button link type="primary" style="margin-left:8px" @click="router.push('/audit')">
+              查看操作日志 →
+            </el-button>
+          </template>
+        </el-alert>
       </el-card>
     </div>
 
     <!-- 方案预览 -->
     <el-dialog v-model="planDialog" title="清理方案预览" width="780px">
-      <el-alert v-if="plan" type="info" :closable="false" style="margin-bottom:10px"
-                :title="`方案 ${plan.operation_id}：自动 ${plan.summary.auto_operations} 项 / 手动 ${plan.summary.manual_operations} 项`" />
+      <el-alert v-if="plan" type="warning" :closable="false" style="margin-bottom:10px">
+        <template #title>
+          执行前汇总：勾选 {{ plan.summary.selected }} 项 ｜ 涉及资源
+          {{ uniqueTargets }} 个 ｜ 可自动执行 {{ plan.summary.auto_operations }} 项 ｜
+          需人工处理 {{ plan.summary.manual_operations }} 项
+          <span v-if="plan.skipped?.length"> ｜ 无效跳过 {{ plan.skipped.length }} 项</span>
+        </template>
+        <div class="dim" style="font-size:12px">
+          operation_id: {{ plan.operation_id }}。"统计覆盖"为该作用域自身 + 继承下游的对象数；
+          组授权移除影响该组全部成员。所有写入进入审计日志。
+        </div>
+      </el-alert>
       <el-table :data="plan?.operations || []" size="small" border>
         <el-table-column prop="op" label="操作" min-width="210" />
         <el-table-column label="方式" width="80">
@@ -152,8 +172,8 @@
         </el-table-column>
         <el-table-column label="影响面" min-width="170">
           <template #default="{row}">
-            <span v-if="row.impact?.covered_objects != null">覆盖 {{ row.impact.covered_objects }} 项</span>
-            <span v-if="row.impact?.group_members != null">组内 {{ row.impact.group_members }} 人</span>
+            <span v-if="row.impact?.covered_objects != null">统计覆盖 {{ row.impact.covered_objects }} 项对象（含继承下游）</span>
+            <span v-if="row.impact?.group_members != null">影响组内 {{ row.impact.group_members }} 名成员</span>
             {{ row.impact?.note || row.note || '' }}
           </template>
         </el-table-column>
@@ -183,6 +203,7 @@
 import { computed, ref, watch } from 'vue'
 import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
@@ -203,6 +224,8 @@ const planDialog = ref(false)
 const plan = ref(null)
 const planning = ref(false)
 const applying = ref(false)
+const lastResult = ref(null)
+const router = useRouter()
 
 const selectionCount = computed(() =>
   selGrants.value.length + selGroups.value.length + selLinks.value.length)
@@ -279,6 +302,7 @@ async function applyPlan(confirm) {
     if (!confirm) {
       ElMessage.info(`预览完成：将执行 ${s.executed} 项（未写任何数据）`)
     } else {
+      lastResult.value = { ...s, operation_id: plan.value?.operation_id }
       ElMessage.success(`执行 ${s.executed} 项：成功 ${s.ok} / 失败 ${s.failed} —— 已写入审计日志`)
       planDialog.value = false
       // 清理完成后刷新该主体权限与左侧清单

@@ -241,6 +241,27 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                     "member_count": r["member_count"],
                     "members": members,
                 })
+            # v21.5: for system groups (SharingLinks.*), best-effort match a
+            # related sharing link via its own role assignment on a scope
+            # that also carries a sharing link. GUIDs in the group name use
+            # a different id system than Graph link ids, so this is a
+            # relational (scope-level) match, not a name match.
+            run_ph = ",".join("?" for _ in latest_runs)
+            for g in groups:
+                if not g["is_system"]:
+                    continue
+                row = conn.execute(
+                    "SELECT sl.web_url, sl.link_id, sl.link_type, sl.link_scope "
+                    "FROM role_assignments ra "
+                    "JOIN sharing_links sl ON sl.scope_id = ra.scope_id "
+                    f"WHERE ra.principal_key = 'spgroup:{g['group_id']}' "
+                    f"AND ra.last_seen_run_id IN ({run_ph}) "
+                    f"AND sl.last_seen_run_id IN ({run_ph}) LIMIT 1",
+                    latest_runs + latest_runs).fetchone()
+                if row:
+                    g["link_url"] = row["web_url"]
+                    g["link_id"] = row["link_id"]
+                    g["link_scope"] = row["link_scope"]
             return {"groups": groups, "total_members": total}
         finally:
             conn.close()

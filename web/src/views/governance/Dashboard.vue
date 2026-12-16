@@ -65,10 +65,10 @@
             <div class="chart-legend" v-for="(item, i) in donutLegend" :key="item.name">
               <span class="legend-dot" :style="{ background: PALETTE[i] }" />
               <span class="legend-name">{{ item.name }}</span>
-              <span class="legend-val">{{ item.value }}s</span>
+              <span class="legend-val">{{ Math.round(item.value) }}s</span>
             </div>
             <div style="margin-top:14px;font-size:12px;color:var(--text-tertiary)">
-              总耗时 {{ donutTotal }}s · 数据来源 stage_seconds
+              总耗时 {{ Math.round(donutTotal) }}s · 数据来源 stage_seconds
             </div>
           </div>
         </div>
@@ -194,7 +194,7 @@ function renderCharts() {
     c.setOption({
       color: PALETTE,
       tooltip: { trigger: 'item', valueFormatter: (v) => v + ' s' },
-      title: { text: donutTotal.value + 's', subtext: '总计',
+      title: { text: Math.round(donutTotal.value) + 's', subtext: '总计',
                left: 'center', top: '42%',
                textStyle: { fontSize: 22, fontWeight: 800, color: '#111827' },
                subtextStyle: { fontSize: 11, color: '#9ca3af' } },
