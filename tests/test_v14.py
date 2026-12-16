@@ -160,21 +160,44 @@ class SiteFilterEndpointsTest(unittest.TestCase):
 
 
 class AuditEndpointTest(unittest.TestCase):
-    def test_audit_after_apply(self):
+    @classmethod
+    def setUpClass(cls):
         tmp = tempfile.mkdtemp()
         db = str(Path(tmp) / "governance.sqlite3")
         run_scan("https://danfoss.sharepoint.com/sites/TS", db, client=FakeClient())
-        app = create_app(db, "https://danfoss.sharepoint.com/sites/TS",
-                         scan_client=FakeClient(), apply_client=FakeApplyClient())
-        c = TestClient(app)
-        plan = c.post("/api/plans", json={"email": "writer@danfoss.com"}).json()
-        c.post("/api/apply", json={"plan": plan, "confirm": True})
-        r = c.get("/api/audit")
+        cls.c = TestClient(create_app(
+            db, "https://danfoss.sharepoint.com/sites/TS",
+            scan_client=FakeClient(), apply_client=FakeApplyClient()))
+        plan = cls.c.post("/api/plans", json={"email": "writer@danfoss.com"}).json()
+        cls.c.post("/api/apply", json={"plan": plan, "confirm": True})
+
+    def test_audit_after_apply(self):
+        r = self.c.get("/api/audit")
         self.assertEqual(r.status_code, 200)
         entries = r.json()["entries"]
         self.assertGreaterEqual(len(entries), 1)
         self.assertEqual(entries[0]["action_type"], "delete_role_assignment")
         self.assertEqual(entries[0]["result"], "ok")
+
+    def test_audit_paged_and_filtered(self):
+        r = self.c.get("/api/audit", params={"limit": 1, "offset": 0})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(len(body["entries"]), 1)
+        self.assertGreaterEqual(body["total"], 1)
+        self.assertIn("delete_role_assignment", body["action_types"])
+        # total is the filtered grand total, not the page size
+        r = self.c.get("/api/audit", params={"limit": 1, "offset": 0, "result": "ok"})
+        self.assertGreaterEqual(r.json()["total"], 1)
+        self.assertEqual(len(r.json()["entries"]), 1)
+        r = self.c.get("/api/audit", params={"result": "failed"})
+        self.assertEqual(r.json()["total"], 0)
+        r = self.c.get("/api/audit", params={"target": "writer"})
+        self.assertGreaterEqual(r.json()["total"], 1)
+        r = self.c.get("/api/audit", params={"target": "nobody-zzz"})
+        self.assertEqual(r.json()["total"], 0)
+        r = self.c.get("/api/audit", params={"limit": 0})
+        self.assertEqual(r.status_code, 422)
 
 
 if __name__ == "__main__":

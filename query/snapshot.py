@@ -58,7 +58,6 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
     runs = get_latest_full_runs(conn)   # per-site latest union
     if not runs:
         raise ValueError("尚无扫描数据（先运行 cli.py scan）")
-    run_ph = ",".join("?" for _ in runs)
     run_params: list = list(runs)
     site_row = conn.execute(
         "SELECT site_id FROM scan_runs WHERE run_id = ?",

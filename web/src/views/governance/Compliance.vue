@@ -192,9 +192,16 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
           <span style="font-weight:700;font-size:16px">🚨 违规清单</span>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <el-select v-model="statusFilter" size="default" style="width:120px">
-              <el-option label="开放" value="open" />
-              <el-option label="已确认" value="acknowledged" />
+            <el-tooltip placement="top" effect="light">
+              <template #content>
+                治理状态只记录人工处理进度。"已确认"表示已知晓该违规，<br/>
+                但授权仍然存在，直到通过清除方案真正移除后再次核查，该项才会消失。
+              </template>
+              <span class="dim" style="cursor:help;font-size:13px">ⓘ 已确认 ≠ 已清理</span>
+            </el-tooltip>
+            <el-select v-model="statusFilter" size="default" style="width:170px">
+              <el-option label="未处理" value="open" />
+              <el-option label="已确认（未清理）" value="acknowledged" />
               <el-option label="已忽略" value="dismissed" />
               <el-option label="全部" value="" />
             </el-select>
@@ -219,7 +226,7 @@
       <el-table :data="findings" size="default" stripe border
                 @selection-change="s => selection = s" v-loading="loadingFindings">
         <el-table-column type="selection" width="42" />
-        <el-table-column label="级别" width="90">
+        <el-table-column label="检测结果" width="100">
           <template #default="{row}">
             <el-tag size="small" :type="sevType(row.severity)" effect="dark">{{ sevLabel(row.severity) }}</el-tag>
           </template>
@@ -235,20 +242,22 @@
         </el-table-column>
         <el-table-column label="主体 / 链接" min-width="200">
           <template #default="{row}">
-            <span v-if="row.principal_email" style="font-weight:600">{{ row.principal_email }}</span>
-            <span v-else-if="row.principal_key" class="mono">{{ row.principal_key }}</span>
-            <span v-else class="mono">{{ row.link_id }}</span>
+            <span :title="detailText(row)">
+              <span v-if="row.principal_email" style="font-weight:600">{{ row.principal_email }}</span>
+              <span v-else-if="row.principal_key" class="mono">{{ row.principal_key }}</span>
+              <span v-else class="mono">{{ row.link_id }}</span>
+            </span>
           </template>
         </el-table-column>
         <el-table-column prop="roles" label="权限" width="110" />
-        <el-table-column label="说明" min-width="240">
-          <template #default="{row}">{{ detailText(row) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="治理状态" width="110">
           <template #default="{row}">
-            <el-tag size="small" :type="row.status === 'open' ? 'warning' : 'info'">
-              {{ { open: '开放', acknowledged: '已确认', dismissed: '已忽略', resolved: '已解决' }[row.status] }}
-            </el-tag>
+            <el-tooltip placement="top" effect="light">
+              <template #content>{{ GOV_STATUS[row.status]?.hint || row.status }}</template>
+              <el-tag size="small" :type="govTagType(row.status)">
+                {{ GOV_STATUS[row.status]?.label || row.status }}
+              </el-tag>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column label="核查" width="80">
@@ -397,6 +406,14 @@ const TYPES = {
   disallowed_link: '违规链接',
   unverifiable: '不可核验盲区',
 }
+const GOV_STATUS = {
+  open:         { label: '未处理', hint: '尚未处理' },
+  acknowledged: { label: '已确认', hint: '已知晓，但授权仍存在，尚未清理' },
+  dismissed:    { label: '已忽略', hint: '人工判定无需处理' },
+  resolved:     { label: '已解决', hint: '已通过清除方案移除' },
+}
+const govTagType = (s) => ({ open: 'warning', acknowledged: 'primary',
+                             dismissed: 'info', resolved: 'success' }[s] || 'info')
 const sevType = s => SEV[s]?.type || 'info'
 const sevLabel = s => SEV[s]?.label || s
 const typeLabel = t => TYPES[t] || t

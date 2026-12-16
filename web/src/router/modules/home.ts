@@ -66,7 +66,7 @@ const children = [
     path: "/audit",
     name: "Audit",
     component: () => import("@/views/governance/Audit.vue"),
-    meta: { title: "审计日志", icon: "ri/book-2-line", showLink: true }
+    meta: { title: "治理操作日志", icon: "ri/book-2-line", showLink: true }
   },
   {
     path: "/console",

@@ -99,6 +99,18 @@ class TreeTest(TreeViewsTestBase):
         self.assertEqual(sub["zone"], zone["name"])
         self.assertEqual(tree["stats"]["zones"], 1)
 
+    def test_timeline_api_carries_status_and_run_id(self):
+        from fastapi.testclient import TestClient
+        from server.app import create_app
+        client = TestClient(create_app(self.db_path, "https://danfoss.sharepoint.com/sites/TS"))
+        data = client.get("/api/timeline").json()
+        self.assertGreaterEqual(len(data["runs"]), 1)
+        self.assertIn("status", data["runs"][0])
+        self.assertIsInstance(data["removals"], list)
+        # every removal row exposes run_id for the 来源扫描 column
+        for row in data["removals"]:
+            self.assertIn("run_id", row)
+
     def test_unknown_site_raises(self):
         with self.assertRaises(ValueError):
             build_exception_tree(self.conn, "WEB-UNKNOWN")

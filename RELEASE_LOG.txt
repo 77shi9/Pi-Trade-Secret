@@ -1,6 +1,44 @@
 s3scope 版本日志（每次推送一个新版本，最新在同顶部）
 =====================================================
 
+██ v21.4 | 2026-12-16 | UI 第一批：状态色修复 / 治理操作日志 / 时间线完整性 / 治理状态分离██
+
+按 docs/UI_BATCH1_GUIDE.md（T1~T4）执行；全部四关（单测/pyflakes/构建/浏览器冒烟）通过。
+
+  🔴 T1 修复: StatusTag 把"扫描成功"映射到权限级别红色（.tag.full）——
+        成功显示成红。新增 4 个独立运行状态色类
+        （run-success绿/run-partial橙/run-failed红/run-running蓝），
+        权限矩阵的 .tag.full/.edit/.read 不受影响
+
+  🐛 T2 意外发现并修复真 Bug: remediate/apply.py 的 _audit() INSERT
+        列清单与值顺序错位——acted_at 存了邮箱、target_email 存了时间戳。
+        这才是 round_53 建议"审计字段疑似错位"的真正根因
+        （此前分析只查了查询端 SELECT，误判为无错位，已纠正）。
+        注意：修复前写入的历史审计行两列互换，可手动执行一次性 SQL 修复：
+          UPDATE audit_log SET acted_at=target_email, target_email=acted_at
+          WHERE acted_at NOT GLOB '[0-9][0-9][0-9][0-9]-*'
+            AND target_email GLOB '[0-9][0-9][0-9][0-9]-*';
+  T2 升级: 审计改名"治理操作日志"（路由不变）；后端 /api/audit 支持
+        limit/offset/result/action_type/target 筛选，total=筛选后总数
+        （非本页数）；前端 auditLabels.js 覆盖全部 13 种操作标识中文标签；
+        表格分页（50/页）、结果/操作类型/目标关键字筛选、方式列区分预览/
+        真实写入、展开行含请求体
+
+  T3 升级: 时间线只把 success 扫描连入趋势线，partial/failed 以橙色
+        散点单独标注（不再制造"权限大幅波动"假象）；"对象消失记录"
+        改名"扫描差异记录"并附免责说明（未再次发现 ≠ 已确认删除）；
+        每条差异新增来源扫描 run_id（后端 SELECT 加 run_id，无 schema 变更）
+
+  T4 升级: 白名单违规表分离"检测结果"（严重度×类型，不变）与
+        "治理状态"（未处理/已确认/已忽略/已解决，悬停提示含"已确认
+        但授权仍存在"）；筛选文案同步；说明列移入主体列悬停提示；
+        卡片头加"ⓘ 已确认 ≠ 已清理"提示
+
+  顺手清理: query/snapshot.py 死变量 run_ph、tests/test_m1_scanner.py
+        死导入 init_schema、tools/console_smoke.py 死导入 create_app
+  测试: 131 个全过（T2 新增分页筛选断言 + T3 新增 timeline 字段断言）；
+        pyflakes 全清；构建通过；console_smoke.py PASS 零浏览器报错
+
 ██ v21.3 | 2026-12-14 | 路径显示优化：默认只显示末级名称，点击切换完整路径██
 
   需求（用户提出）: 操作台及其他页面的位置路径太长不美观——

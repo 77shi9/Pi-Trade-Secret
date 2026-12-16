@@ -56,8 +56,9 @@ def _audit(conn: sqlite3.Connection, operation_id: str, target_email: str,
         "request_json, response_status, response_excerpt, result, error) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            operation_id, target_email,
+            operation_id,
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            target_email,
             op.get("op"), 1 if dry_run else 0,
             op.get("scope_id"), op.get("path") or op.get("group") or op.get("link"),
             op.get("principal_key") or op.get("member_key"),

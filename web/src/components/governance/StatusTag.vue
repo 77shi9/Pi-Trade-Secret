@@ -1,6 +1,6 @@
 <template>
-  <span class="tag" :class="cls">
-    <span v-if="status === 'running'" class="dot running" />{{ status }}
+  <span class="tag" :class="cls" :title="hint">
+    <span v-if="status === 'running'" class="dot running" />{{ label }}
   </span>
 </template>
 
@@ -9,12 +9,15 @@ import { computed } from 'vue'
 
 const props = defineProps({ status: { type: String, default: '' } })
 
-const cls = computed(() => ({
-  success: 'full',       /* 绿系：复用 full 底色 */
-  partial: 'edit',       /* 橙系 */
-  failed: 'none',        /* 灰红 */
-  running: 'read',       /* 蓝 */
-}[props.status] || 'none'))
+const MAP = {
+  success: { cls: 'run-success', label: '成功',   hint: '扫描完整执行' },
+  partial: { cls: 'run-partial', label: '部分完成', hint: '扫描执行但部分数据未采集到，统计值不完整' },
+  failed:  { cls: 'run-failed',  label: '失败',   hint: '扫描未能完成' },
+  running: { cls: 'run-running', label: '进行中', hint: '扫描正在执行' },
+}
+const cls = computed(() => (MAP[props.status] || { cls: 'none' }).cls)
+const label = computed(() => (MAP[props.status] || { label: props.status }).label)
+const hint = computed(() => (MAP[props.status] || { hint: '' }).hint)
 </script>
 
 <style scoped>

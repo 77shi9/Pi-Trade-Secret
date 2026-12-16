@@ -30,7 +30,6 @@ def main() -> int:
     db_path = str(Path(tmp) / "governance.sqlite3")
     run_scan("https://danfoss.sharepoint.com/sites/TS", db_path, client=FakeClient())
 
-    from server.app import create_app
     import uvicorn
     app = create_app(db_path, "https://danfoss.sharepoint.com/sites/TS",
                      scan_client=FakeClient())

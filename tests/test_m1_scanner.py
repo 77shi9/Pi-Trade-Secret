@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scan.scanner import CountingClient, run_scan
-from store.schema import connect, init_schema, schema_status
+from store.schema import connect, schema_status
 
 
 class FakeClient:

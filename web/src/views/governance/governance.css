@@ -104,6 +104,12 @@ body {
 .tag.read  { color: #1e40af; background: #dbeafe; }
 .tag.none  { color: #6b7280; background: #f3f4f6; }
 .tag.sys   { color: #6b7280; background: #f3f4f6; border: 1px dashed #d1d5db; }
+
+/* ---- 运行状态色（与权限级别色分离，T1） ---- */
+.tag.run-success { color: #166534; background: #dcfce7; }
+.tag.run-partial { color: #92400e; background: #fef3c7; }
+.tag.run-failed  { color: #991b1b; background: #fee2e2; }
+.tag.run-running { color: #1e40af; background: #dbeafe; }
 .tag.unique{ color: #9a3412; background: #ffedd5; }
 
 /* ---- 通用工具类 ---- */

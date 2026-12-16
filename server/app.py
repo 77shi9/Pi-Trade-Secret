@@ -577,7 +577,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 })
             removals = [
                 dict(row) for row in conn.execute(
-                    "SELECT removed_at, object_type, path, name FROM object_removals "
+                    "SELECT removed_at, run_id, object_type, path, name FROM object_removals "
                     "ORDER BY removed_at DESC, path LIMIT 300"
                 ).fetchall()
             ]
@@ -875,16 +875,39 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             conn.close()
 
     @app.get("/api/audit")
-    def audit(limit: int = Query(default=100, le=500)) -> dict:
+    def audit(limit: int = Query(default=50, ge=1, le=200),
+              offset: int = Query(default=0, ge=0),
+              result: str | None = Query(default=None),
+              action_type: str | None = Query(default=None),
+              target: str | None = Query(default=None)) -> dict:
+        """Governance operation log (paged + filterable).
+
+        total = number of rows matching the filters (NOT the page size).
+        """
+        clauses: list[str] = []
+        params: list = []
+        if result:
+            clauses.append("result = ?"); params.append(result)
+        if action_type:
+            clauses.append("action_type = ?"); params.append(action_type)
+        if target:
+            clauses.append("target_email LIKE ?"); params.append(f"%{target}%")
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         conn = open_db()
         try:
+            total = conn.execute(
+                f"SELECT COUNT(*) FROM audit_log {where}", params).fetchone()[0]
             rows = [dict(r) for r in conn.execute(
-                "SELECT acted_at, operation_id, target_email, action_type, "
+                "SELECT action_id, acted_at, operation_id, target_email, action_type, "
                 "dry_run, result, object_path, principal_key, link_id, "
-                "http_method, url, response_status, error "
-                "FROM audit_log ORDER BY acted_at DESC, action_id DESC LIMIT ?",
-                (limit,)).fetchall()]
-            return {"entries": rows, "total": len(rows)}
+                "http_method, url, response_status, request_json, error "
+                f"FROM audit_log {where} "
+                "ORDER BY acted_at DESC, action_id DESC LIMIT ? OFFSET ?",
+                params + [limit, offset]).fetchall()]
+            action_types = sorted(r[0] for r in conn.execute(
+                "SELECT DISTINCT action_type FROM audit_log ORDER BY action_type"))
+            return {"entries": rows, "total": total, "limit": limit,
+                    "offset": offset, "action_types": action_types}
         finally:
             conn.close()
 
