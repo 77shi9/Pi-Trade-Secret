@@ -54,10 +54,26 @@ def extract_ids(link: str) -> dict:
     resid = (query.get("resid") or [None])[0]
     if sourcedoc:
         sourcedoc = sourcedoc.strip("{}")
+    # v21.5+: SharePoint 原生分享形态 /:o:/r/sites/<site>/<library>/<name>?d=<guid>
+    # ——路径与 item GUID 都写在链接里，可零 API 直接推导
+    sp_native = None
+    if "/:o:/" in link or "/:b:/" in link:
+        path_part = link.split("/_layouts/", 1)[0]
+        marker = "/r/" if "/r/" in path_part else "/:o:/"
+        tail = path_part.split(marker, 1)[-1]          # sites/<site>/<lib>/<name>
+        d_param = (query.get("d") or [None])[0]
+        sp_native = {
+            "site_url": f"https://{parsed.netloc}/{tail.split('/')[0]}" if tail else None,
+            "library": tail.split("/")[1] if len(tail.split("/")) > 1 else None,
+            "object_name": urllib.parse.unquote(tail.split("/", 2)[2]) if len(tail.split("/")) > 2 else None,
+            "item_guid": d_param,
+            "server_relative_guess": f"/{urllib.parse.unquote(tail)}" if tail else None,
+        }
     ids = {
-        "form": "sourcedoc" if sourcedoc else ("resid" if resid else "unknown"),
+        "form": "sp_native" if sp_native else ("sourcedoc" if sourcedoc else ("resid" if resid else "unknown")),
         "sourcedoc": sourcedoc,
         "resid": resid,
+        "sp_native": sp_native,
         "guids": [g.lower() for g in GUID_RE.findall(link)],
     }
     return ids

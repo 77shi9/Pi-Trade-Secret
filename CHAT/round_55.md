@@ -180,3 +180,47 @@ def resolve_note_link(client, share_url: str) -> dict:
 
 
 https://danfoss.sharepoint.com/:o:/r/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan%20R_D%20-%20Projects_?d=w249c84f125344e5ba5bd173164446fdc&csf=1&web=1&e=lAqEPy  这就是真实分享链接
+---
+
+## 补充 2：真实链接已提供——形态判定与公司电脑执行指令（Pi）
+
+真实链接（形态分析）：
+
+```
+https://danfoss.sharepoint.com/:o:/r/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan%20R_D%20-%20Projects_?d=w249c84f125344e5ba5bd173164446fdc&csf=1&web=1&e=lAqEPy
+```
+
+**形态判定：这是 SharePoint 原生分享链接（`/:o:/r/` 形态），不是 `sourcedoc=`/`resid=` 形态。**
+好消息：这种链接**路径直接写在 URL 里**，无需 API 即可推导：
+
+| 项目 | 值（从链接直接读出） |
+| --- | --- |
+| 站点 | `https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam` |
+| 文档库 | `SiteAssets` |
+| 对象名 | `Haiyan R_D - Projects_`（注意末尾下划线，是 Notebook 容器名的常见形态） |
+| 服务器相对路径（推导） | `/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan R_D - Projects_` |
+| DriveItem GUID | `w249c84f125344e5ba5bd173164446fdc`（`d=` 参数，前缀 `w` 为 ShareLinks 变体） |
+
+**推论**：这个 Notebook 在 **HMS-HXModelisationSimulationTeam** 站点的 **SiteAssets** 库——
+不是 TradeSecret/BPHE，也不在任何个人 OneDrive。当前底账**未包含该站点**（还没扫过），
+所以"谁能访问"需要先对该站点做一次扫描，或用反向查询接口在线查。
+
+**探针已升级支持此形态**（probes/note_link_probe.py，本机已提交）：
+parse 步骤会输出 sp_native 结构（站点/库/对象名/GUID/推导路径），
+N1 仍会实测 shares 端点（回答权限问题），A2 会确认 package.type 是否 oneNote。
+
+### 公司电脑执行指令（探针会弹浏览器登录 HMS 站点，只读）
+
+```powershell
+conda activate s3scope
+git pull
+python probes\note_link_probe.py --link "https://danfoss.sharepoint.com/:o:/r/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan%20R_D%20-%20Projects_?d=w249c84f125344e5ba5bd173164446fdc&csf=1&web=1&e=lAqEPy" --site "https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam"
+git add results && git commit -m "note link probe result" && git push
+```
+
+预期输出：parse_link（sp_native 四项）→ N1 shares 实测（回答权限问题）→
+A2 item 详情（package.type 是否 oneNote）→ 服务器相对路径确认。
+
+结果 JSON push 回来后我判读，然后实现 `query/onenote.py`（链接 → 存储地址 + 谁能访问）。
+若要"谁能访问"，建议同时对 HMS 站点跑一次全量扫描（`python cli.py scan https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam`）——
+多站点隔离架构直接支持，Notebook 就会进底账，白名单/操作台立刻可治理。
