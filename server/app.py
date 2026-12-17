@@ -23,6 +23,7 @@ from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               allowlist_candidates, remove_allow_entry,
                               update_allow_entry, update_zone, zone_in_baseline)
 from query.files import file_access, list_folders, list_sites, search_files
+from query.onenote import resolve_share_link
 from query.offboarding import principal_grants
 from query.tree import build_exception_tree
 from remediate.selective import build_selective_plan
@@ -107,6 +108,10 @@ class FindingStatusBody(BaseModel):
 
 class RemediateBody(BaseModel):
     finding_ids: list[int]
+
+
+class NoteResolveBody(BaseModel):
+    link: str
 
 
 class SelectiveRemediateBody(BaseModel):
@@ -630,6 +635,15 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 raise HTTPException(400, str(error))
         finally:
             conn.close()
+
+    # ------------------------------------------------- note link (v21.6) --
+    @app.post("/api/note/resolve")
+    def note_resolve(body: NoteResolveBody) -> dict:
+        """Share link -> actual SharePoint storage address (pure parsing)."""
+        try:
+            return resolve_share_link(body.link)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
 
     # ------------------------------------------------ selective (v21.1) --
     @app.get("/api/principals/{principal_key}/grants")

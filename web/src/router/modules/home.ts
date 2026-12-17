@@ -39,6 +39,12 @@ const children = [
     meta: { title: "白名单合规", icon: "ri/shield-check-line", showLink: true }
   },
   {
+    path: "/note-link",
+    name: "NoteLink",
+    component: () => import("@/views/governance/NoteLink.vue"),
+    meta: { title: "链接解析", icon: "ri/link-m", showLink: true }
+  },
+  {
     path: "/diff",
     name: "Diff",
     component: () => import("@/views/governance/Diff.vue"),

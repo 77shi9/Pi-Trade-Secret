@@ -1,6 +1,34 @@
 s3scope 版本日志（每次推送一个新版本，最新在同顶部）
 =====================================================
 
+██ v21.6 | 2026-12-17 | 新功能：链接解析——分享链接 → SharePoint 实际存储地址██
+
+  需求（用户）: 输入一个 note 文件的分享链接，直接给出 SharePoint
+        的实际存储地址。独立页面 + 独立后端，不碰其他功能
+
+  形态判定（真实样本：HMS-HXModelisationSimulationTeam 的 OneNote 分享）:
+    用户给的是 /:o:/r/ 原生分享形态——路径直接写在 URL 里
+    （/sites/<site>/SiteAssets/<name>?d=<guid>），提取即得，无需 API。
+    此前分析的 sourcedoc/resid 形态（路径不在 URL）返回明确错误提示
+    并告知如何获取可用链接。
+
+  query/onenote.py  纯字符串解析器（零 API 调用）：
+    + /:x:/r/ 原生分享（含只读 :b:，有无 /r/ 跳转均可）
+    + 直接存储地址（规范化）
+    + OneDrive personal/ 形态（site_url = .../personal/<user>）
+    + sourcedoc/resid/非 SharePoint 域名 → 明确中文错误
+    + 输出：site_url/library/object_name/server_relative_path/
+      storage_url/item_guid
+
+  API: POST /api/note/resolve {link}（NoteResolveBody 模型级——
+        第二次防 Pydantic 嵌套坑）
+  前端: 新独立页"链接解析"（路由 /note-link，菜单 ri/link-m）：
+        输入 + 解析 → 站点/文档库/对象/相对路径/DriveItem GUID/
+        SharePoint 存储链接（可点击打开 + 一键复制）
+  测试: 141 个全过（新增 9 个：真实链接/只读嵌套/OneDrive 形态/
+        直接地址规范化/sourcedoc 拒绝/非 SharePoint 拒绝/空输入/
+        API 200/400）；pyflakes 全清；构建通过；冒烟 PASS
+
 ██ v21.5 | 2026-12-16 | UI 第二批：例外权限树/白名单抽屉/操作台影响面 + 用户反馈四项██
 
 用户反馈四项（round 54）：
