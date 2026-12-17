@@ -43,12 +43,18 @@
         <div class="result-value mono">{{ result.item_guid }}</div>
       </div>
       <div class="result-row highlight">
-        <div class="result-label">SharePoint 存储链接</div>
+        <div class="result-label">SharePoint 存储位置</div>
         <div class="result-value">
           <el-link type="primary" :href="result.storage_url" target="_blank"
-                   style="font-size:14px">打开存储位置 ↗</el-link>
+                   style="font-size:14px">打开存储位置（父文件夹）↗</el-link>
           <el-button size="small" text type="primary" style="margin-left:10px"
                      @click="copy(result.storage_url)">复制</el-button>
+        </div>
+      </div>
+      <div class="result-row" v-if="result.library_url && result.library_url !== result.storage_url">
+        <div class="result-label">文档库</div>
+        <div class="result-value">
+          <el-link type="primary" :href="result.library_url" target="_blank">打开 {{ result.library }} ↗</el-link>
         </div>
       </div>
       <div class="dim" style="font-size:12px;margin-top:8px">{{ result.notes }}</div>

@@ -33,9 +33,13 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(r["object_name"], "Haiyan R_D - Projects_")
         self.assertEqual(r["server_relative_path"],
                          "/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan R_D - Projects_")
+        # 存储链接 = 父文件夹（用户确认的正确地址），不是 Notebook 本身
         self.assertEqual(r["storage_url"],
                          "https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam/"
-                         "SiteAssets/Haiyan%20R_D%20-%20Projects_")
+                         "SiteAssets")
+        self.assertEqual(r["library_url"], r["storage_url"])
+        self.assertEqual(r["parent_path"],
+                         "/sites/HMS-HXModelisationSimulationTeam/SiteAssets")
         self.assertEqual(r["item_guid"], "w249c84f125344e5ba5bd173164446fdc")
         self.assertTrue("权限校验" in r["notes"])
 
@@ -62,6 +66,8 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(r["object_name"], "Notebooks/MyNotebook")
         self.assertEqual(r["server_relative_path"],
                          "/personal/yong_hu_contoso_com/Documents/Notebooks/MyNotebook")
+        self.assertEqual(r["storage_url"],
+                         "https://contoso-my.sharepoint.com/personal/yong_hu_contoso_com/Documents/Notebooks")
 
     def test_direct_storage_url_normalized(self):
         r = resolve_share_link(
@@ -69,7 +75,7 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(r["form"], "direct_url")
         self.assertEqual(r["server_relative_path"], "/sites/TS/Docs/Confidential/Plan.docx")
         self.assertEqual(r["storage_url"],
-                         "https://danfoss.sharepoint.com/sites/TS/Docs/Confidential/Plan.docx")
+                         "https://danfoss.sharepoint.com/sites/TS/Docs/Confidential")
 
     def test_onenote_client_link_rejected_with_clear_message(self):
         with self.assertRaises(ValueError) as ctx:

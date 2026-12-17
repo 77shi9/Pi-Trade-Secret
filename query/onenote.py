@@ -62,21 +62,28 @@ def resolve_share_link(link: str) -> dict:
                              "请从 SharePoint 网页地址栏复制完整链接")
         scope, site_name = segments[0], segments[1]
         library = segments[2]
-        object_name = "/".join(segments[3:]) or library
+        object_name = "/".join(segments[3:]) or None
         server_relative = "/" + tail_decoded
         site_url = f"https://{host}/{scope}/{site_name}"
-        storage_url = f"https://{host}/{_quote_path(tail_decoded)}"
+        # 存储位置 = 包含该对象的父文件夹（Notebook 本身在浏览器里会被
+        # SharePoint 打开成 OneNote 网页版，不是"存放位置"）
+        parent_segments = segments[:3] if object_name is None else segments[:-1]
+        library_url = f"https://{host}/{_quote_path('/'.join(segments[:3]))}"
+        storage_url = f"https://{host}/{_quote_path('/'.join(parent_segments))}"
         return {
             "form": "native_share",
             "host": host,
             "site_url": site_url,
             "site_name": site_name,
             "library": library,
+            "library_url": library_url,
             "object_name": object_name,
             "server_relative_path": server_relative,
+            "parent_path": "/" + "/".join(parent_segments),
             "storage_url": storage_url,
             "item_guid": d_guid,
-            "notes": "存储链接打开的是该对象所在的 SharePoint 位置（文件夹视图）；"
+            "notes": "存储链接指向包含该对象的父文件夹（SharePoint 文件夹视图）；"
+                     "Notebook 本身的链接会被 SharePoint 打开成 OneNote 网页版。"
                      "正常权限校验仍然生效",
         }
 
@@ -86,17 +93,21 @@ def resolve_share_link(link: str) -> dict:
         tail_decoded = urllib.parse.unquote(parsed.path)
         segments = [s for s in tail_decoded.split("/") if s]
         server_relative = "/" + "/".join(segments)
+        object_name = "/".join(segments[3:]) or None
+        parent_segments = segments[:3] if object_name is None else segments[:-1]
         return {
             "form": "direct_url",
             "host": host,
             "site_url": f"https://{host}/{segments[0]}/{segments[1]}",
             "site_name": segments[1],
             "library": segments[2] if len(segments) > 2 else None,
-            "object_name": "/".join(segments[3:]) or None,
+            "library_url": f"https://{host}/{_quote_path('/'.join(segments[:3]))}" if len(segments) > 2 else None,
+            "object_name": object_name,
             "server_relative_path": server_relative,
-            "storage_url": f"https://{host}/{_quote_path('/'.join(segments))}",
+            "parent_path": "/" + "/".join(parent_segments),
+            "storage_url": f"https://{host}/{_quote_path('/'.join(parent_segments))}",
             "item_guid": d_guid,
-            "notes": "输入的已经是存储地址，已做规范化处理",
+            "notes": "输入的已经是存储地址，已做规范化处理；存储链接指向其父文件夹",
         }
 
     # ---- form 2: OneNote client link — not resolvable without API --------
