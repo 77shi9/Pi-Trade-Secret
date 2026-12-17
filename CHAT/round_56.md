@@ -95,3 +95,12 @@ python -m server
 
 如果提示 `conda activate s3scope` 找不到环境，用 `conda env list` 检查；
 或在 PowerShell 里先 `conda init powershell` 重开终端。
+
+
+
+页面功能没有问题，但是打开存储位置的链接指向的还是该note本身，不是SharePoint位置地址
+https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan%20R_D%20-%20Projects_
+
+正确地址应该是  https://danfoss.sharepoint.com/sites/HMS-HXModelisationSimulationTeam/SiteAssets
+
+修改这个错误
