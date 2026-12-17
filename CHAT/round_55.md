@@ -178,3 +178,5 @@ def resolve_note_link(client, share_url: str) -> dict:
 
 > 执行环境备注：本轮 Pi 的 bash 工具仍不可用（需重启 pi 才能加载 `shellPath`），因此本节为纯分析，探针脚本在下一轮 shell 恢复后提交。
 
+
+https://danfoss.sharepoint.com/:o:/r/sites/HMS-HXModelisationSimulationTeam/SiteAssets/Haiyan%20R_D%20-%20Projects_?d=w249c84f125344e5ba5bd173164446fdc&csf=1&web=1&e=lAqEPy  这就是真实分享链接
