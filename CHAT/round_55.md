@@ -47,3 +47,30 @@ python -m server      # Ctrl+F5（务必重启）
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 55 回复"` → `git push`）
+命名空间：microsoft.graph
+
+表示 OneNote 资源的入口点。
+
+通过 Microsoft Graph API 对 OneNote 服务的所有调用都使用以下服务根 URL：
+
+HTTP
+https://graph.microsoft.com/{version}/{location}/onenote/ 
+该位置可以是 Microsoft 365 上的用户笔记本，或是消费级 OneDrive、组笔记本或 Microsoft 365 上由 SharePoint 站点托管的团队笔记本。
+
+用户笔记本要访问消费者版 OneDrive 或 OneDrive for Business 上的个人笔记本，请使用以下 URL 之一：
+
+HTTP
+https://graph.microsoft.com/{version}/me/onenote/{notebooks | sections | sectionGroups | pages} 
+https://graph.microsoft.com/{version}/users/{userPrincipalName}/onenote/{notebooks | sections | sectionGroups | pages} 
+https://graph.microsoft.com/{version}/users/{id}/onenote/{notebooks | sections | sectionGroups | pages} 
+组笔记本要访问由某个组拥有的笔记本，请使用以下服务根 URL：
+
+HTTP
+https://graph.microsoft.com/{version}/groups/{id}/onenote/{notebooks | sections | sectionGroups | pages} 
+SharePoint 站点笔记本要访问由 SharePoint 团队站点拥有的笔记本，请使用以下服务根 URL：
+
+HTTP
+https://graph.microsoft.com/{version}/sites/{id}/onenote/{notebooks | sections | sectionGroups | pages} 
+授权
+
+获取 Notebook 的 SharePoint 实际存储路径
