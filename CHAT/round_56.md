@@ -68,3 +68,13 @@ python -m server      # Ctrl+F5
 
 （在这行下面写结果/备注；写完保存，然后：
 `git add CHAT` → `git commit -m "round 56 回复"` → `git push`）
+(base) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m server                        
+Traceback (most recent call last):
+  File "<frozen runpy>", line 194, in _run_module_as_main
+  File "<frozen runpy>", line 151, in _get_module_details
+  File "<frozen runpy>", line 114, in _get_module_details
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\__init__.py", line 13, in <module>
+    from server.app import create_app
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 11, in <module>
+    from fastapi import FastAPI, HTTPException, Query
+ModuleNotFoundError: No module named 'fastapi'
