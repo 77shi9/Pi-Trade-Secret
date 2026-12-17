@@ -78,3 +78,20 @@ Traceback (most recent call last):
   File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 11, in <module>
     from fastapi import FastAPI, HTTPException, Query
 ModuleNotFoundError: No module named 'fastapi'
+---
+
+## 补充：启动报错 `No module named 'fastapi'` 的原因（Pi）
+
+你贴的提示符是 `(base)`——fastapi 装在 **s3scope** conda 环境里，base 没有。
+**先激活环境再启动**：
+
+```powershell
+conda activate s3scope
+cd C:\Python_Projects\Pi\Pi-Trade-Secret
+git pull
+cd web; npm install; npm run build; cd ..
+python -m server
+```
+
+如果提示 `conda activate s3scope` 找不到环境，用 `conda env list` 检查；
+或在 PowerShell 里先 `conda init powershell` 重开终端。
