@@ -23,7 +23,7 @@ import sqlite3
 from datetime import datetime, timezone
 from urllib.parse import unquote, urlsplit
 
-from store.schema import get_latest_full_runs
+from store.schema import get_latest_full_runs, spgroup_key
 
 VALID_LINK_POLICIES = ("none", "people", "any")
 VALID_MAX_ROLES = ("read", "write", "owner")
@@ -198,6 +198,10 @@ def add_allow_entry(conn: sqlite3.Connection, zone_id: int, principal_key: str,
         raise ValueError("principal_type 必须是 user/spgroup/m365group")
     if principal_type == "user" and not principal_key.startswith("user:"):
         principal_key = f"user:{principal_key.strip().lower()}"
+    if principal_type == "spgroup" and principal_key.count(":") == 1:
+        # short form from the UI/API ('spgroup:3') -> site-qualified key
+        principal_key = spgroup_key(get_zone(conn, zone_id)["site_id"],
+                                    principal_key.split(":")[1])
     if max_role is not None and max_role not in VALID_MAX_ROLES:
         raise ValueError(f"max_role 必须是 {'/'.join(VALID_MAX_ROLES)}")
     existing = conn.execute(
@@ -335,7 +339,7 @@ def allowlist_candidates(conn: sqlite3.Connection, zone_id: int,
             name = str(g["group_name"] or "")
             if name.startswith(("Limited Access", "SharingLinks.")):
                 continue
-            key = f"spgroup:{g['group_id']}"
+            key = spgroup_key(zone["site_id"], g["group_id"])
             if key in existing or (kw and kw not in name.lower()):
                 continue
             groups.append({"principal_key": key, "principal_type": "spgroup",

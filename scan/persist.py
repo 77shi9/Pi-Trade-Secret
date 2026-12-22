@@ -12,6 +12,8 @@ import sqlite3
 from collections import defaultdict
 from typing import Any, Mapping
 
+from store.schema import site_scope_id, spgroup_key
+
 _OBJECT_UPSERT = """
 INSERT INTO objects(object_key, site_id, list_id, item_id, object_type, path, name,
                     parent_path, unique_flag, scope_id, graph_drive_id,
@@ -143,16 +145,44 @@ class RunWriter:
 
     # -- phase 1 ------------------------------------------------------------------
 
+    # -- keys (site-qualified since schema v6) ----------------------------------
+
+    @property
+    def site_scope(self) -> str:
+        """Object/scope key of this site's root scope: ``web:{site_id}``.
+
+        v5 and earlier used the bare key 'web' for every site, so two scanned
+        sites overwrote each other's site-level scope (the one scanned last
+        won). The key now carries the site id.
+        """
+        return site_scope_id(self.site_id)
+
+    def _site_principal(self, principal: Mapping[str, Any] | None) -> Any:
+        """Site groups are per-site objects: scope their key by site id.
+
+        Graph permission entries identify a site group only by its numeric id
+        (``spgroup:{id}``), which repeats across sites (Owners is 3 on many
+        sites). The writer knows the site, so it qualifies the key here.
+        """
+        if not principal:
+            return principal
+        key = str(principal.get("key") or "")
+        prefix = f"spgroup:{self.site_id}:"
+        if key.startswith("spgroup:") and not key.startswith(prefix):
+            return {**principal, "key": spgroup_key(self.site_id, key.rsplit(":", 1)[1])}
+        return principal
+
     def write_site(self, web: Mapping[str, Any]) -> None:
         path = str(web.get("ServerRelativeUrl") or "")
         unique = 1 if web.get("unique") else 0
+        key = self.site_scope
         self.conn.execute(_OBJECT_UPSERT, (
-            "web", self.site_id, None, None, "site", path,
-            str(web.get("Title") or ""), None, unique, "web" if unique else None,
+            key, self.site_id, None, None, "site", path,
+            str(web.get("Title") or ""), None, unique, key if unique else None,
             None, self.run_id, self.run_id,
         ))
         if unique:
-            self.conn.execute(_SCOPE_UPSERT, ("web", self.site_id, "site", path,
+            self.conn.execute(_SCOPE_UPSERT, (key, self.site_id, "site", path,
                                               self.run_id, self.run_id))
 
     def write_library(self, library: Mapping[str, Any]) -> None:
@@ -229,7 +259,7 @@ class RunWriter:
     # -- phase 2 -------------------------------------------------------------------
 
     def write_grant(self, scope_id: str, parsed: Mapping[str, Any]) -> None:
-        principal = parsed.get("principal")
+        principal = self._site_principal(parsed.get("principal"))
         if not principal or not principal.get("key"):
             principal_key = f"other:perm:{parsed.get('permission_id')}"
             self._write_principal({"key": principal_key, "type": "other",
@@ -249,7 +279,7 @@ class RunWriter:
     def write_link(self, scope_id: str, link: Mapping[str, Any],
                    drive_id: str | None, graph_item_id: str | None,
                    parsed: Mapping[str, Any]) -> None:
-        owner = link.get("owner")
+        owner = self._site_principal(link.get("owner"))
         if isinstance(owner, dict) and owner.get("key"):
             self._write_principal(owner)
         self.conn.execute(_LINK_UPSERT, (

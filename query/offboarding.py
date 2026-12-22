@@ -121,7 +121,7 @@ def query_grants(conn: sqlite3.Connection, email: str,
             "ps.inheriting_count, ra.roles "
             "FROM site_group_members m "
             "JOIN site_groups sg ON sg.site_id = m.site_id AND sg.group_id = m.group_id "
-            "JOIN role_assignments ra ON ra.principal_key = 'spgroup:' || m.group_id "
+            "JOIN role_assignments ra ON ra.principal_key = 'spgroup:' || m.site_id || ':' || m.group_id "
             "JOIN permission_scopes ps ON ps.scope_id = ra.scope_id "
             "WHERE (m.member_key = ? OR m.member_email = ?) "
             "AND m.last_seen_run_id IN (" + run_placeholders + ") "
@@ -330,9 +330,15 @@ def principal_grants(conn: sqlite3.Connection, principal_key: str,
     """
     from store.schema import get_latest_full_runs
 
+    from store.schema import spgroup_key
+
     principal_key = str(principal_key or "").strip()
     if principal_key.startswith("user:"):
         principal_key = "user:" + principal_key[5:].strip().lower()
+    elif principal_key.startswith("spgroup:") and site_id \
+            and principal_key.count(":") == 1:
+        # legacy short form 'spgroup:{id}' -> site-qualified (schema v6)
+        principal_key = spgroup_key(site_id, principal_key.split(":")[1])
     ptype = ("user" if principal_key.startswith("user:")
              else "spgroup" if principal_key.startswith("spgroup:")
              else "m365group" if principal_key.startswith("m365group:") else "other")
@@ -378,13 +384,16 @@ def principal_grants(conn: sqlite3.Connection, principal_key: str,
             first_site = g["site_id"]
 
     member_count = None
-    if ptype == "spgroup" and first_site:
+    if ptype == "spgroup":
+        parts = principal_key.split(":")          # spgroup:{siteId}:{groupId}
+        group_site = parts[1] if len(parts) == 3 else site_id
         try:
-            gid = int(principal_key.split(":", 1)[1])
-            member_count = conn.execute(
-                "SELECT COUNT(*) FROM site_group_members "
-                f"WHERE site_id = ? AND group_id = ? AND last_seen_run_id IN ({run_ph})",
-                [first_site, gid, *runs]).fetchone()[0]
+            gid = int(parts[-1])
+            if group_site:
+                member_count = conn.execute(
+                    "SELECT COUNT(*) FROM site_group_members "
+                    f"WHERE site_id = ? AND group_id = ? AND last_seen_run_id IN ({run_ph})",
+                    [group_site, gid, *runs]).fetchone()[0]
         except (ValueError, IndexError):
             member_count = None
 

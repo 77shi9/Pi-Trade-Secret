@@ -277,6 +277,21 @@ class SchemaV2MigrationTest(unittest.TestCase):
                 "created_at TEXT NOT NULL, source_run_id TEXT NOT NULL, site_id TEXT NOT NULL, "
                 "row_count INTEGER NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}')"
             )
+            # every other table a real v1 database carries (later migrations
+            # touch them); audit_log in its pre-v6 shape; tables that only a
+            # later migration adds must NOT exist yet
+            from store.schema import TABLES
+            from tests.legacy_ddl import (AUDIT_LOG_V5, COMPLIANCE_FINDINGS_V5,
+                                          TABLES_ADDED_IN_V6)
+            later = {"object_removals", "protected_zones", "zone_allowlist",
+                     "compliance_findings", *TABLES_ADDED_IN_V6}
+            legacy = {"audit_log": AUDIT_LOG_V5,
+                      "compliance_findings": COMPLIANCE_FINDINGS_V5}
+            for name, ddl in TABLES.items():
+                if name in later or name in ("role_assignments",
+                                             "permission_scopes", "scope_snapshots"):
+                    continue
+                conn.execute(legacy.get(name, ddl))
             conn.execute("PRAGMA user_version = 1")
             result = init_schema(conn)
             self.assertEqual(result["schema_version"], SCHEMA_VERSION)

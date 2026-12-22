@@ -101,7 +101,7 @@ class FilesQueryTest(unittest.TestCase):
         self.assertIn("无例外权限", result["inherited_note"])
         # the effective grants come from the library scope
         principals = {g["principal_key"] for g in result["grants"]}
-        self.assertIn("spgroup:3", principals)
+        self.assertIn("spgroup:WEB1:3", principals)   # site groups are site-scoped (v6)
 
     def test_file_access_unknown(self):
         conn = self._conn()

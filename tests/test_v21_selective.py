@@ -59,7 +59,7 @@ class GroupsLinkMatchTest(SelectiveTestBase):
         self.conn.execute(
             "INSERT INTO role_assignments(scope_id, principal_key, roles, "
             "permission_id, first_seen_run_id, last_seen_run_id) "
-            "VALUES ('web', 'spgroup:99', 'read', 'p3', ?, ?)", (run_id, run_id))
+            "VALUES ('web:WEB1', 'spgroup:WEB1:99', 'read', 'p3', ?, ?)", (run_id, run_id))
         self.conn.commit()
         r = self.client.get("/api/groups", params={"site": "WEB1"})
         self.assertEqual(r.status_code, 200)
@@ -68,7 +68,7 @@ class GroupsLinkMatchTest(SelectiveTestBase):
         self.assertEqual(g99["link_url"], "https://l")   # web 作用域上的组织链接 p3
         # 清理种子，避免影响其他用例
         self.conn.execute("DELETE FROM site_groups WHERE group_id = 99")
-        self.conn.execute("DELETE FROM role_assignments WHERE principal_key = 'spgroup:99'")
+        self.conn.execute("DELETE FROM role_assignments WHERE principal_key = 'spgroup:WEB1:99'")
         self.conn.commit()
 
 
@@ -88,7 +88,7 @@ class PrincipalGrantsTest(SelectiveTestBase):
         self.assertEqual(report["links"], [])
 
     def test_spgroup(self):
-        report = principal_grants(self.conn, "spgroup:3", site_id="WEB1")
+        report = principal_grants(self.conn, "spgroup:WEB1:3", site_id="WEB1")
         self.assertEqual(report["principal"]["principal_type"], "spgroup")
         self.assertEqual(len(report["grants"]), 1)
         g = report["grants"][0]
@@ -110,7 +110,7 @@ class PrincipalGrantsTest(SelectiveTestBase):
             params={"site": "WEB1"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["principal"]["principal_type"], "user")
-        r = self.client.get("/api/principals/spgroup:3/grants",
+        r = self.client.get("/api/principals/spgroup:WEB1:3/grants",
                             params={"site": "WEB1"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["group_member_count"], 1)
@@ -159,7 +159,7 @@ class SelectivePlanTest(SelectiveTestBase):
     def test_manual_grant_becomes_review(self):
         plan = build_selective_plan(
             self.conn, "user:reader@danfoss.com",
-            [{"kind": "grant", "scope_id": "web"}])
+            [{"kind": "grant", "scope_id": "web:WEB1"}])
         op = plan["operations"][0]
         # web grant: no drive/item ids -> rest via site scope? reader has no
         # principal_id in the baseline (Graph-only), so it falls to manual

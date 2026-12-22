@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from store.schema import get_latest_full_runs
+from store.schema import get_latest_full_runs, site_scope_id
 
 _HOP_LIMIT = 60
 
@@ -155,7 +155,7 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
         mode = "inherited"
         inherited_note = scope_path
         if scope_key is None:
-            scope_key = "web"
+            scope_key = site_scope_id(obj["site_id"])   # inherits from the site root
 
     grants = [
         dict(r) for r in conn.execute(

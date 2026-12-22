@@ -34,7 +34,7 @@ from remediate.apply import execute_plan
 from remediate.plan import build_plan
 from remediate.verify import verify_user
 from scan.scanner import run_scan
-from store.schema import connect, get_latest_full_runs, init_schema
+from store.schema import connect, get_latest_full_runs, init_schema, spgroup_key
 
 from server.state import ScanRegistry, ServerProgressReporter
 
@@ -212,7 +212,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 return {"groups": [], "total_members": 0}
             run_ph = ",".join("?" for _ in latest_runs)
             rows = conn.execute(
-                "SELECT g.group_id, g.group_name, g.description, "
+                "SELECT g.site_id, g.group_id, g.group_name, g.description, "
                 "(SELECT COUNT(*) FROM site_group_members m "
                 " WHERE m.site_id = g.site_id AND m.group_id = g.group_id "
                 "   AND m.last_seen_run_id IN (" + run_ph + ")) AS member_count "
@@ -220,14 +220,16 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 + ("AND g.site_id = ? " if site else "") +
                 "ORDER BY g.group_id",
                 latest_runs + latest_runs + (list((site,)) if site else []),).fetchall()
-            members_by_group: dict[int, list] = {}
+            # group ids repeat across sites (Owners is 3 on many sites):
+            # members must be bucketed per (site, group)
+            members_by_group: dict[tuple, list] = {}
             for m in conn.execute(
-                "SELECT group_id, member_key, member_email, member_name, member_login, "
-                "member_type FROM site_group_members WHERE last_seen_run_id IN ("
-                + run_ph + ") "
+                "SELECT site_id, group_id, member_key, member_email, member_name, "
+                "member_login, member_type FROM site_group_members "
+                "WHERE last_seen_run_id IN (" + run_ph + ") "
                 + ("AND site_id = ? " if site else ""),
                 latest_runs + (list((site,)) if site else []),).fetchall():
-                members_by_group.setdefault(m["group_id"], []).append({
+                members_by_group.setdefault((m["site_id"], m["group_id"]), []).append({
                     "email": m["member_email"], "name": m["member_name"],
                     "login": m["member_login"], "type": m["member_type"],
                 })
@@ -237,10 +239,10 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 gid = r["group_id"]
                 name = r["group_name"] or ""
                 is_system = name.startswith("Limited Access") or name.startswith("SharingLinks.")
-                members = members_by_group.get(gid, [])
+                members = members_by_group.get((r["site_id"], gid), [])
                 total += len(members)
                 groups.append({
-                    "group_id": gid, "group_name": name,
+                    "site_id": r["site_id"], "group_id": gid, "group_name": name,
                     "description": r["description"],
                     "is_system": is_system,
                     "member_count": r["member_count"],
@@ -259,10 +261,11 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                     "SELECT sl.web_url, sl.link_id, sl.link_type, sl.link_scope "
                     "FROM role_assignments ra "
                     "JOIN sharing_links sl ON sl.scope_id = ra.scope_id "
-                    f"WHERE ra.principal_key = 'spgroup:{g['group_id']}' "
+                    f"WHERE ra.principal_key = ? "
                     f"AND ra.last_seen_run_id IN ({run_ph}) "
                     f"AND sl.last_seen_run_id IN ({run_ph}) LIMIT 1",
-                    latest_runs + latest_runs).fetchone()
+                    [spgroup_key(g["site_id"], g["group_id"])]
+                    + latest_runs + latest_runs).fetchone()
                 if row:
                     g["link_url"] = row["web_url"]
                     g["link_id"] = row["link_id"]

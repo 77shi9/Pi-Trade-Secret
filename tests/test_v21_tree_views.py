@@ -57,7 +57,7 @@ class TreeTest(TreeViewsTestBase):
         # roots: only the site node
         self.assertEqual(len(tree["roots"]), 1)
         root = tree["roots"][0]
-        self.assertEqual(root["key"], "web")
+        self.assertEqual(root["key"], "web:WEB1")
         self.assertTrue(root["unique"])
         # web -> Docs library -> sub folder
         self.assertEqual([c["name"] for c in root["children"]], ["Docs"])
@@ -123,7 +123,7 @@ class TreeTest(TreeViewsTestBase):
         r = client.get("/api/tree", params={"site": "WEB1"})
         self.assertEqual(r.status_code, 200)
         data = r.json()
-        self.assertEqual(data["roots"][0]["key"], "web")
+        self.assertEqual(data["roots"][0]["key"], "web:WEB1")
         r = client.get("/api/tree", params={"site": "NOPE"})
         self.assertEqual(r.status_code, 400)
 

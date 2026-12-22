@@ -34,8 +34,8 @@
           </template>
           <template v-else>
             <div v-for="g in filteredGroups" :key="g.group_id"
-                 class="pick-row" :class="{ active: selectedKey === 'spgroup:' + g.group_id }"
-                 @click="selectPrincipal('spgroup:' + g.group_id)">
+                 class="pick-row" :class="{ active: selectedKey === groupKey(g) }"
+                 @click="selectPrincipal(groupKey(g))">
               <div style="font-weight:600">{{ g.group_name }}
                 <el-tag v-if="g.is_system" size="small" type="info" style="margin-left:6px">系统组</el-tag>
               </div>
@@ -244,6 +244,9 @@ const filteredGroups = computed(() => {
   return groups.value.filter(g =>
     (g.group_name || '').toLowerCase().includes(q))
 })
+
+/** 站点组的键带站点（不同站点的 3 号组是不同的组） */
+function groupKey(g) { return 'spgroup:' + g.site_id + ':' + g.group_id }
 
 async function loadLists() {
   if (!selectedSite.value) return

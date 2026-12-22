@@ -7,7 +7,7 @@ Run flow (all endpoints proven by m0/m0b):
     Phase 2  Graph delta (path->id map, one per library)
              + Graph permissions ONLY for unique scopes (site/library/item)
              - entries without inheritedFrom -> direct grants of that scope
-             - entries with    inheritedFrom -> site ('web') scope grants
+             - entries with    inheritedFrom -> site ('web:{siteId}') scope grants
              - link entries     -> sharing_links (full recipient list kept)
 
 The scanner never reads permissions for inherited objects — that is the
@@ -270,10 +270,10 @@ def run_scan(site_url: str, db_path: str | Path, *,
                 )
 
         for parsed in site_grants.values():
-            writer.write_grant("web", parsed)
+            writer.write_grant(writer.site_scope, parsed)
             grant_rows += 1
         for parsed in site_links.values():
-            writer.write_link("web", parsed["link"], None, None, parsed)
+            writer.write_link(writer.site_scope, parsed["link"], None, None, parsed)
             link_rows += 1
         writer.set_scope_graph_ids(scope_graph_updates)
 

@@ -90,21 +90,30 @@ class SchemaV3MigrationTest(unittest.TestCase):
         try:
             # build a v2 database manually (tables without object_removals)
             from store.schema import TABLES, INDEXES
+            from tests.legacy_ddl import (AUDIT_LOG_V5, COMPLIANCE_FINDINGS_V5,
+                                          TABLES_ADDED_IN_V6)
             v2_snapshots_ddl = (
                 "CREATE TABLE scope_snapshots (snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "created_at TEXT NOT NULL, source_run_id TEXT NOT NULL, site_id TEXT NOT NULL, "
                 "row_count INTEGER NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}')"
             )
+            legacy_ddl = {"audit_log": AUDIT_LOG_V5,
+                          "compliance_findings": COMPLIANCE_FINDINGS_V5}
             for name, ddl in TABLES.items():
-                if name == "object_removals":
+                if name == "object_removals" or name in TABLES_ADDED_IN_V6:
                     continue
                 if name == "scope_snapshots":
                     conn.execute(v2_snapshots_ddl)
                 else:
-                    conn.execute(ddl)
+                    conn.execute(legacy_ddl.get(name, ddl))
             for ddl in INDEXES:
-                if "idx_removals_time" not in ddl:
-                    conn.execute(ddl)
+                # indexes the migrations themselves create (their table/column
+                # does not exist yet in this v2 fixture)
+                if any(skip in ddl for skip in ("idx_removals_time",
+                                                "compliance_check_runs",
+                                                "idx_audit_site")):
+                    continue
+                conn.execute(ddl)
             conn.execute("PRAGMA user_version = 2")
             result = init_schema(conn)
             self.assertEqual(result["migrated_from"], 2)

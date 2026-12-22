@@ -71,7 +71,7 @@ class ComplianceTestBase(unittest.TestCase):
 class SchemaV5Test(ComplianceTestBase):
     def test_schema_version_and_tables(self):
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         for table in ("protected_zones", "zone_allowlist", "compliance_findings"):
             self.conn.execute(f"SELECT COUNT(*) FROM {table}")
 
@@ -205,11 +205,11 @@ class BaselineCheckTest(ComplianceTestBase):
         # web org link (policy none) + item users link
         self.assertEqual(report["by_type"].get("disallowed_link"), 2)
         sp = next(f for f in report["findings"]
-                  if f["principal_key"] == "spgroup:3")
+                  if f["principal_key"] == "spgroup:WEB1:3")
         self.assertEqual(sp["severity"], "critical")     # owner role
 
         # allow the owners group -> group grant OK; member writes via group OK
-        add_allow_entry(self.conn, zone_id, "spgroup:3", "spgroup")
+        add_allow_entry(self.conn, zone_id, "spgroup:3", "spgroup")   # short form -> site-qualified
         # seed a direct grant for the group member (write on the unique folder)
         run_id = _latest_run(self.conn)
         self.conn.execute(
@@ -222,7 +222,7 @@ class BaselineCheckTest(ComplianceTestBase):
         report = check_zone(self.conn, zone_id)
         keys = {f["principal_key"] for f in report["findings"]
                 if f["finding_type"] == "extra_principal"}
-        self.assertNotIn("spgroup:3", keys)
+        self.assertNotIn("spgroup:WEB1:3", keys)
         self.assertNotIn("user:yong.hu@danfoss.com", keys)   # via group
         self.assertIn("user:reader@danfoss.com", keys)
         self.assertIn("user:writer@danfoss.com", keys)
@@ -465,8 +465,8 @@ class V201FixesTest(ComplianceTestBase):
         self.assertIn("user:writer@danfoss.com", user_keys)
         self.assertIn("user:yong.hu@danfoss.com", user_keys)
         # 组优先：TS Owners 在候选组里，且不在候选用户里（不是 user）
-        self.assertIn("spgroup:3", group_keys)
-        self.assertNotIn("spgroup:3", user_keys)
+        self.assertIn("spgroup:WEB1:3", group_keys)
+        self.assertNotIn("spgroup:WEB1:3", user_keys)
         # 已在名单中的不再出现
         add_allow_entry(self.conn, zone_id, "writer@danfoss.com", "user",
                         email="writer@danfoss.com")
@@ -500,7 +500,7 @@ class V201FixesTest(ComplianceTestBase):
         # 候选列表
         r = self.client.get(f"/api/zones/{zone_id}/candidates")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("spgroup:3", {c["principal_key"] for c in r.json()["groups"]})
+        self.assertIn("spgroup:WEB1:3", {c["principal_key"] for c in r.json()["groups"]})
         # 加入后可改上限（PUT）
         r = self.client.post(f"/api/zones/{zone_id}/allowlist", json={
             "principal_key": "writer@danfoss.com", "principal_type": "user",

@@ -162,7 +162,7 @@ class ScannerFlowTest(unittest.TestCase):
                     "SELECT scope_id, scope_type, root_path, inheriting_count "
                     "FROM permission_scopes")
             }
-            self.assertIn("web", scopes)
+            self.assertIn("web:WEB1", scopes)   # site scope key is site-qualified (v6)
             self.assertIn("list:LIB1", scopes)
             self.assertIn("item:LIB1:1", scopes)
             # f1/f2 inherit from the unique library; f4 from the unique folder
@@ -172,9 +172,9 @@ class ScannerFlowTest(unittest.TestCase):
             # direct grant rows
             grants = {(r["scope_id"], r["principal_key"]): r for r in conn.execute(
                 "SELECT scope_id, principal_key, principal_id, roles FROM role_assignments")}
-            self.assertIn(("web", "user:reader@danfoss.com"), grants)
-            self.assertIn(("list:LIB1", "spgroup:3"), grants)
-            self.assertEqual(grants[("list:LIB1", "spgroup:3")]["principal_id"], 3)
+            self.assertIn(("web:WEB1", "user:reader@danfoss.com"), grants)
+            self.assertIn(("list:LIB1", "spgroup:WEB1:3"), grants)
+            self.assertEqual(grants[("list:LIB1", "spgroup:WEB1:3")]["principal_id"], 3)
             self.assertIn(("item:LIB1:1", "user:writer@danfoss.com"), grants)
             # the inherited entry on 'sub' must NOT be stored
             self.assertNotIn(("item:LIB1:1", "user:inherited-skip@x.com"), grants)
@@ -182,11 +182,11 @@ class ScannerFlowTest(unittest.TestCase):
             links = {r["scope_id"]: r for r in conn.execute(
                 "SELECT scope_id, link_id, link_scope, recipient_count, owner_email "
                 "FROM sharing_links")}
-            self.assertIn("web", links)
+            self.assertIn("web:WEB1", links)
             self.assertIn("item:LIB1:1", links)
             self.assertEqual(links["item:LIB1:1"]["recipient_count"], 2)
             self.assertEqual(links["item:LIB1:1"]["owner_email"], "owner@x.com")
-            self.assertEqual(links["web"]["link_scope"], "organization")
+            self.assertEqual(links["web:WEB1"]["link_scope"], "organization")
         finally:
             conn.close()
 

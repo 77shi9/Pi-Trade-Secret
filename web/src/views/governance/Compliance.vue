@@ -163,7 +163,12 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="principal_key" label="主体" min-width="230" class="mono" />
+        <el-table-column label="主体" min-width="230">
+          <template #default="{row}">
+            <span v-if="row.display_name || row.email">{{ row.display_name || row.email }}</span>
+            <span v-else class="mono">{{ row.principal_key }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="权限上限" width="150">
           <template #default="{row}">
             <el-select :model-value="row.max_role || ''" size="small" style="width:120px"
@@ -244,7 +249,7 @@
           <template #default="{row}">
             <span :title="detailText(row)">
               <span v-if="row.principal_email" style="font-weight:600">{{ row.principal_email }}</span>
-              <span v-else-if="row.principal_key" class="mono">{{ row.principal_key }}</span>
+              <span v-else-if="row.principal_key" :title="row.principal_key">{{ row.principal_name || row.principal_key }}</span>
               <span v-else class="mono">{{ row.link_id }}</span>
             </span>
           </template>

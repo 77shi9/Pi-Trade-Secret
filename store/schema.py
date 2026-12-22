@@ -3,7 +3,7 @@
 Design decisions (see GOALS.md):
 - One union table ``objects`` holds every securable discovered in Phase 1
   (site / library / folder / file) with the ``unique_flag`` boundary column.
-  object_key: 'web' | 'list:{listGuid}' | 'item:{listGuid}:{itemId}'.
+  object_key: 'web:{siteId}' | 'list:{listGuid}' | 'item:{listGuid}:{itemId}'.
 - ``permission_scopes`` rows exist only for unique-permission objects; the
   scope_id equals the scope root's object_key.
 - ``role_assignments`` stores the SharePoint principal id needed later for
@@ -17,10 +17,12 @@ Design decisions (see GOALS.md):
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -39,7 +41,7 @@ TABLES: dict[str, str] = {
     """,
     "objects": """
         CREATE TABLE IF NOT EXISTS objects (
-            object_key TEXT PRIMARY KEY,      -- 'web' | 'list:{guid}' | 'item:{listguid}:{itemid}'
+            object_key TEXT PRIMARY KEY,      -- 'web:{siteid}' | 'list:{guid}' | 'item:{listguid}:{itemid}'
             site_id TEXT NOT NULL,
             list_id TEXT,
             item_id INTEGER,
@@ -70,7 +72,7 @@ TABLES: dict[str, str] = {
     """,
     "principals": """
         CREATE TABLE IF NOT EXISTS principals (
-            principal_key TEXT PRIMARY KEY,   -- 'user:{email}' | 'spgroup:{siteId}:{groupId}' | 'm365group:{guid}' | 'other:{login}'
+            principal_key TEXT PRIMARY KEY,   -- 'user:{email}' | 'spgroup:{siteId}:{groupId}' | 'm365group:{guid}' | 'other:{login}'  (site groups site-scoped since v6)
             principal_type TEXT NOT NULL,     -- 'user' | 'spgroup' | 'm365group' | 'securitygroup' | 'other'
             login_name TEXT,                  -- e.g. i:0#.f|membership|user@tenant
             email TEXT,
@@ -212,7 +214,7 @@ TABLES: dict[str, str] = {
         CREATE TABLE IF NOT EXISTS zone_allowlist (
             entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
             zone_id INTEGER NOT NULL,
-            principal_key TEXT NOT NULL,      -- 'user:{email}' | 'spgroup:{id}' | 'm365group:{guid}'
+            principal_key TEXT NOT NULL,      -- 'user:{email}' | 'spgroup:{siteId}:{id}' | 'm365group:{guid}'
             principal_type TEXT NOT NULL,     -- 'user' | 'spgroup' | 'm365group'
             display_name TEXT,
             email TEXT,
@@ -243,7 +245,25 @@ TABLES: dict[str, str] = {
             link_scope TEXT,
             detail_json TEXT NOT NULL DEFAULT '{}',
             status TEXT NOT NULL DEFAULT 'open',  -- open | acknowledged | dismissed | resolved
-            resolved_at TEXT
+            resolved_at TEXT,
+            first_seen_at TEXT,               -- v6: when this finding first appeared
+            last_seen_at TEXT,                -- v6: last check that still observed it
+            times_seen INTEGER NOT NULL DEFAULT 1
+        )
+    """,
+    "compliance_check_runs": """
+        CREATE TABLE IF NOT EXISTS compliance_check_runs (
+            check_run_id TEXT PRIMARY KEY,
+            zone_id INTEGER NOT NULL,
+            site_id TEXT NOT NULL,
+            check_mode TEXT NOT NULL,         -- 'baseline' | 'live'
+            checked_at TEXT NOT NULL,
+            findings_count INTEGER NOT NULL DEFAULT 0,
+            critical INTEGER NOT NULL DEFAULT 0,
+            high INTEGER NOT NULL DEFAULT 0,
+            medium INTEGER NOT NULL DEFAULT 0,
+            new_findings INTEGER NOT NULL DEFAULT 0,
+            resolved_findings INTEGER NOT NULL DEFAULT 0
         )
     """,
     "audit_log": """
@@ -264,7 +284,9 @@ TABLES: dict[str, str] = {
             response_status INTEGER,
             response_excerpt TEXT,
             result TEXT NOT NULL,             -- 'ok' | 'failed' | 'skipped_manual' | 'skipped_protected'
-            error TEXT
+            error TEXT,
+            site_id TEXT,                     -- v6: site of the acted scope (per-site log filter)
+            detail_json TEXT                  -- v6: op details (roles/ids/recipients) for undo
         )
     """,
 }
@@ -287,6 +309,8 @@ INDEXES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_allow_zone ON zone_allowlist(zone_id)",
     "CREATE INDEX IF NOT EXISTS idx_findings_zone ON compliance_findings(zone_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_check_runs_zone ON compliance_check_runs(zone_id, checked_at)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_site ON audit_log(site_id, acted_at)",
 )
 
 # Read-friendly views over the scan baseline (v21.0, user-requested "清晰数据库"):
@@ -395,6 +419,35 @@ VIEWS: dict[str, str] = {
 TABLE_NAMES = tuple(TABLES)
 
 
+# ---------------------------------------------------------------------------
+# Site-qualified keys (schema v6). Before v6 the site-level scope used the
+# bare key 'web' and site groups used 'spgroup:{groupId}' — both WITHOUT the
+# site, so two scanned sites shared (and overwrote) the same rows: the site
+# that was scanned last claimed the 'web' object/scope and every group name.
+# Every key that identifies a per-site object now carries the site id.
+# ---------------------------------------------------------------------------
+
+def site_scope_id(site_id: str) -> str:
+    """Object/scope key of a site's root scope: ``web:{site_id}``."""
+    return f"web:{site_id}"
+
+
+def is_site_scope(scope_id: str | None) -> bool:
+    """True for the site-level scope of any site (legacy bare 'web' included)."""
+    key = str(scope_id or "")
+    return key == "web" or key.startswith("web:")
+
+
+def spgroup_key(site_id: str, group_id) -> str:
+    """Principal key of a SharePoint site group: ``spgroup:{site_id}:{groupId}``."""
+    return f"spgroup:{site_id}:{group_id}"
+
+
+# v6 migration helper: the site that owned the legacy shared 'web' scope row
+# (whoever was scanned last). Those rows are re-attributed to that site; a
+# re-scan of every site restores the complete per-site truth.
+_SITE_OF_SCOPE = "(SELECT site_id FROM permission_scopes WHERE scope_id = 'web')"
+
 # Additive migrations applied to EXISTING databases (never rewrite in place).
 # Key = target version, value = statements to run when upgrading from (key-1).
 MIGRATIONS: dict[int, tuple[str, ...]] = {
@@ -472,6 +525,90 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
         "CREATE INDEX IF NOT EXISTS idx_findings_zone ON compliance_findings(zone_id, status)",
         "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
     ),
+    6: (
+        # --- Bug 1a: the site-level scope key 'web' was shared by every site.
+        # Children first: each needs the old parent row to look up its site.
+        f"""UPDATE role_assignments SET scope_id = 'web:' || {_SITE_OF_SCOPE}
+            WHERE scope_id = 'web'
+              AND EXISTS (SELECT 1 FROM permission_scopes WHERE scope_id = 'web')""",
+        f"""UPDATE sharing_links SET scope_id = 'web:' || {_SITE_OF_SCOPE}
+            WHERE scope_id = 'web'
+              AND EXISTS (SELECT 1 FROM permission_scopes WHERE scope_id = 'web')""",
+        f"""UPDATE compliance_findings SET scope_id = 'web:' || {_SITE_OF_SCOPE}
+            WHERE scope_id = 'web'
+              AND EXISTS (SELECT 1 FROM permission_scopes WHERE scope_id = 'web')""",
+        f"""UPDATE audit_log SET scope_id = 'web:' || {_SITE_OF_SCOPE}
+            WHERE scope_id = 'web'
+              AND EXISTS (SELECT 1 FROM permission_scopes WHERE scope_id = 'web')""",
+        """UPDATE objects SET object_key = 'web:' || site_id, scope_id = 'web:' || site_id
+           WHERE object_key = 'web'""",
+        """UPDATE permission_scopes SET scope_id = 'web:' || site_id
+           WHERE scope_id = 'web'""",
+        # --- Bug 1b: site-group principal keys gain the site id ---------------
+        """UPDATE role_assignments SET principal_key = 'spgroup:' ||
+                   (SELECT ps.site_id FROM permission_scopes ps
+                    WHERE ps.scope_id = role_assignments.scope_id) || ':' ||
+                   substr(principal_key, 9)
+           WHERE principal_key LIKE 'spgroup:%' AND principal_key NOT LIKE 'spgroup:%:%'
+             AND EXISTS (SELECT 1 FROM permission_scopes ps
+                         WHERE ps.scope_id = role_assignments.scope_id)""",
+        """UPDATE audit_log SET principal_key = 'spgroup:' ||
+                   (SELECT ps.site_id FROM permission_scopes ps
+                    WHERE ps.scope_id = audit_log.scope_id) || ':' ||
+                   substr(principal_key, 9)
+           WHERE principal_key LIKE 'spgroup:%' AND principal_key NOT LIKE 'spgroup:%:%'
+             AND EXISTS (SELECT 1 FROM permission_scopes ps
+                         WHERE ps.scope_id = audit_log.scope_id)""",
+        """UPDATE compliance_findings SET principal_key = 'spgroup:' ||
+                   (SELECT z.site_id FROM protected_zones z
+                    WHERE z.zone_id = compliance_findings.zone_id) || ':' ||
+                   substr(principal_key, 9)
+           WHERE principal_key LIKE 'spgroup:%' AND principal_key NOT LIKE 'spgroup:%:%'
+             AND EXISTS (SELECT 1 FROM protected_zones z
+                         WHERE z.zone_id = compliance_findings.zone_id)""",
+        """UPDATE zone_allowlist SET principal_key = 'spgroup:' ||
+                   (SELECT z.site_id FROM protected_zones z
+                    WHERE z.zone_id = zone_allowlist.zone_id) || ':' ||
+                   substr(principal_key, 9)
+           WHERE principal_key LIKE 'spgroup:%' AND principal_key NOT LIKE 'spgroup:%:%'
+             AND EXISTS (SELECT 1 FROM protected_zones z
+                         WHERE z.zone_id = zone_allowlist.zone_id)""",
+        # the single shared 'spgroup:{id}' rows were wrong for all but one
+        # site; the next scan of each site recreates them per site
+        "DELETE FROM principals WHERE principal_type = 'spgroup'",
+        # --- audit log: site + op detail (per-site log filter, undo) ---------
+        "ALTER TABLE audit_log ADD COLUMN site_id TEXT",
+        "ALTER TABLE audit_log ADD COLUMN detail_json TEXT",
+        """UPDATE audit_log SET site_id =
+                   (SELECT ps.site_id FROM permission_scopes ps
+                    WHERE ps.scope_id = audit_log.scope_id)
+           WHERE site_id IS NULL""",
+        """UPDATE audit_log SET site_id =
+                   (SELECT a2.site_id FROM audit_log a2
+                    WHERE a2.operation_id = audit_log.operation_id
+                      AND a2.site_id IS NOT NULL LIMIT 1)
+           WHERE site_id IS NULL""",
+        "CREATE INDEX IF NOT EXISTS idx_audit_site ON audit_log(site_id, acted_at)",
+        # --- findings history (first seen / last seen / check-run trend) -----
+        "ALTER TABLE compliance_findings ADD COLUMN first_seen_at TEXT",
+        "ALTER TABLE compliance_findings ADD COLUMN last_seen_at TEXT",
+        "ALTER TABLE compliance_findings ADD COLUMN times_seen INTEGER NOT NULL DEFAULT 1",
+        "UPDATE compliance_findings SET first_seen_at = checked_at, last_seen_at = checked_at",
+        """CREATE TABLE IF NOT EXISTS compliance_check_runs (
+            check_run_id TEXT PRIMARY KEY,
+            zone_id INTEGER NOT NULL,
+            site_id TEXT NOT NULL,
+            check_mode TEXT NOT NULL,
+            checked_at TEXT NOT NULL,
+            findings_count INTEGER NOT NULL DEFAULT 0,
+            critical INTEGER NOT NULL DEFAULT 0,
+            high INTEGER NOT NULL DEFAULT 0,
+            medium INTEGER NOT NULL DEFAULT 0,
+            new_findings INTEGER NOT NULL DEFAULT 0,
+            resolved_findings INTEGER NOT NULL DEFAULT 0
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_check_runs_zone ON compliance_check_runs(zone_id, checked_at)",
+    ),
 }
 
 
@@ -490,31 +627,62 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
 def init_schema(conn: sqlite3.Connection) -> dict:
     """Create all tables/indexes on a fresh database; migrate additively otherwise.
 
-    Read-friendly VIEWS are version-independent: they are idempotent
-    (CREATE VIEW IF NOT EXISTS) and are ensured on EVERY connect, so old
-    databases pick them up without a version bump.
+    Existing databases are copied next to themselves BEFORE a migration
+    (see _backup_before_migration); a migration that fails halfway is rolled
+    back entirely. Read-friendly VIEWS are version-independent and are
+    ensured on every connect.
     """
     current = conn.execute("PRAGMA user_version").fetchone()[0]
     migrated_from = current
     if current < SCHEMA_VERSION:
-        if current == 0:
-            # fresh database: CREATE statements already carry the latest columns
-            for statement in TABLES.values():
-                conn.execute(statement)
-            for statement in INDEXES:
-                conn.execute(statement)
-        else:
-            # existing database: apply additive migrations only (never re-create)
-            for version in range(current, SCHEMA_VERSION):
-                for statement in MIGRATIONS.get(version + 1, ()):
+        if current > 0:
+            _backup_before_migration(conn, current)
+        try:
+            if current == 0:
+                # fresh database: CREATE statements carry the latest columns
+                for statement in TABLES.values():
                     conn.execute(statement)
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                for statement in INDEXES:
+                    conn.execute(statement)
+            else:
+                # existing database: additive migrations only (never re-create)
+                for version in range(current, SCHEMA_VERSION):
+                    for statement in MIGRATIONS.get(version + 1, ()):
+                        conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        except Exception:
+            conn.rollback()      # a half-applied migration must never be committed
+            raise
     for statement in VIEWS.values():
         conn.execute(statement)
     conn.commit()
     return {"schema_version": SCHEMA_VERSION,
             "already_initialized": migrated_from >= SCHEMA_VERSION,
             "migrated_from": migrated_from}
+
+
+def _backup_before_migration(conn: sqlite3.Connection, current: int):
+    """Copy the database file next to itself before an additive migration.
+
+    The governance DB is the single source of truth AND the audit trail; a
+    migration that goes wrong must never cost data. Best effort: a failed
+    backup (read-only folder, disk full) is reported, not fatal.
+    """
+    try:
+        row = conn.execute("PRAGMA database_list").fetchone()
+        path = (row[2] if row else "") or ""
+        if not path:
+            return None
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        src = Path(path)
+        if not src.exists() or src.stat().st_size == 0:
+            return None
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dst = src.with_name(f"{src.name}.backup-v{current}-{stamp}")
+        shutil.copy2(src, dst)
+        return dst
+    except Exception:
+        return None
 
 
 def get_latest_full_runs(conn: sqlite3.Connection,

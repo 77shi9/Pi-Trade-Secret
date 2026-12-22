@@ -30,7 +30,7 @@ Policy detail:
   unresolvable 'other:' identities are never flagged as extra_principal
   ('other' becomes unverifiable instead).
 - Web-scope grants are evaluated only when the zone root IS the site (or
-  inherits up to 'web'): folder-level zones govern folder-level exceptions;
+  inherits up to the site root): folder-level zones govern folder-level exceptions;
   site-wide baseline grants are a site-admin concern, not a zone concern.
 """
 
@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from compliance.zones import (_is_system_name, get_zone, VALID_STATUSES)
-from store.schema import get_latest_full_runs
+from store.schema import get_latest_full_runs, is_site_scope, site_scope_id
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 _ROLE_LEVEL = {"read": 1, "write": 2, "owner": 3}
@@ -100,9 +100,9 @@ def effective_scopes(conn: sqlite3.Connection, site_id: str,
     if root["unique_flag"]:
         root_effective = root["object_key"]
     else:
-        # walk up until the nearest unique ancestor (or 'web')
+        # walk up until the nearest unique ancestor (or the site root)
         current = root["parent_path"]
-        root_effective = "web"
+        root_effective = site_scope_id(site_id)
         for _ in range(60):
             if not current:
                 break
@@ -131,13 +131,13 @@ def _scope_details(conn: sqlite3.Connection, site_id: str,
         "FROM permission_scopes WHERE scope_id = ?", (scope_key,)).fetchone()
     if row is not None:
         details = dict(row)
-        details["live_capable"] = scope_key != "web"
+        details["live_capable"] = not is_site_scope(scope_key)
         return details
-    if scope_key == "web":
+    if is_site_scope(scope_key):
         site_row = conn.execute(
             "SELECT site_url FROM scan_runs WHERE site_id = ? "
             "ORDER BY started_at DESC, rowid DESC LIMIT 1", (site_id,)).fetchone()
-        return {"scope_id": "web", "scope_type": "site",
+        return {"scope_id": scope_key, "scope_type": "site",
                 "root_path": site_row["site_url"] if site_row else None,
                 "graph_drive_id": None, "graph_item_id": None,
                 "live_capable": False}
