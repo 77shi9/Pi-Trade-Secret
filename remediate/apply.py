@@ -49,12 +49,18 @@ def _audit(conn: sqlite3.Connection, operation_id: str, target_email: str,
            op: dict, *, dry_run: bool, result: str, http_method: str | None = None,
            url: str | None = None, request_json: str | None = None,
            response_status: int | None = None, response_excerpt: str | None = None,
-           error: str | None = None) -> None:
+           error: str | None = None, site_id: str | None = None) -> None:
+    detail = {k: op.get(k) for k in
+              ("roles", "graph_permission_id", "graph_drive_id", "graph_item_id",
+               "remaining_recipients", "group", "group_id", "member_login",
+               "link_scope", "link_type") if op.get(k) is not None}
+    detail_json = json.dumps(detail, ensure_ascii=False) if detail else None
     conn.execute(
         "INSERT INTO audit_log(operation_id, acted_at, target_email, action_type, "
         "dry_run, scope_id, object_path, principal_key, link_id, http_method, url, "
-        "request_json, response_status, response_excerpt, result, error) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "request_json, response_status, response_excerpt, result, error, "
+        "site_id, detail_json) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             operation_id,
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -65,6 +71,7 @@ def _audit(conn: sqlite3.Connection, operation_id: str, target_email: str,
             op.get("link_id") or op.get("graph_permission_id"),
             http_method, url, request_json, response_status,
             (response_excerpt or "")[:300], result, error,
+            site_id, detail_json,
         ),
     )
 
@@ -82,6 +89,7 @@ def execute_plan(plan: dict, conn: sqlite3.Connection, site_url: str,
     ok_count = 0
     failed: list[dict] = []
     skipped = 0
+    op_site_id: str | None = None
 
     def sp_headers() -> dict:
         nonlocal digest
@@ -107,11 +115,20 @@ def execute_plan(plan: dict, conn: sqlite3.Connection, site_url: str,
             status, detail = _execute_operation(op, client, site_url, sp_headers)
             ok_count += 1
             result = "ok"
+            if op_site_id is None:
+                if op.get("scope_id"):
+                    _site_row = conn.execute(
+                        "SELECT site_id FROM permission_scopes WHERE scope_id = ?",
+                        (op["scope_id"],)).fetchone()
+                    op_site_id = _site_row["site_id"] if _site_row else None
+                elif op.get("site_id"):      # undo/restore ops carry the site
+                    op_site_id = op.get("site_id")
             _audit(conn, operation_id, target_email, op, dry_run=False, result=result,
                    http_method=detail.get("method"), url=detail.get("url"),
                    request_json=detail.get("request_json"),
                    response_status=status,
-                   response_excerpt=detail.get("response_excerpt"))
+                   response_excerpt=detail.get("response_excerpt"),
+                   site_id=op_site_id)
             print(f"  {index:>3}. [OK    ] {name:<34} {target} (HTTP {status})")
         except Exception as error:
             status = getattr(error, "status", None)
@@ -123,7 +140,7 @@ def execute_plan(plan: dict, conn: sqlite3.Connection, site_url: str,
             failed.append({"op": name, "target": target, "error": str(error)})
             _audit(conn, operation_id, target_email, op, dry_run=False, result="failed",
                    http_method=None, url=None, response_status=status,
-                   error=str(error))
+                   error=str(error), site_id=op_site_id)
             print(f"  {index:>3}. [FAILED] {name:<34} {target} — {error}{hint}")
 
     if apply_changes:
@@ -235,6 +252,39 @@ def _execute_operation(op: dict, client: Any, site_url: str,
             "new_link_id": new_link_id,
         }
         return 200, detail
+
+    if name == "grant_permission":
+        # undo of delete_role_assignment: re-grant via invite (W1-proven)
+        email = (op.get("principal_email")
+                 or str(op.get("principal_key") or "").split(":")[-1])
+        roles = [r for r in str(op.get("roles") or "read").split(";") if r] or ["read"]
+        base = f"{GRAPH_BASE}/drives/{op['graph_drive_id']}"
+        url = (f"{base}/items/{op['graph_item_id']}/invite" if op.get("graph_item_id")
+               else f"{base}/root/invite")
+        body = {"recipients": [{"email": email}], "requireSignIn": True,
+                "sendInvitation": False, "roles": roles}
+        request_json = json.dumps(body, ensure_ascii=False)
+        response = client.post_json(url, body)
+        new_id = None
+        if isinstance(response, dict):
+            value = response.get("value")
+            if isinstance(value, list) and value and isinstance(value[0], dict):
+                new_id = value[0].get("id")
+        return 200, {"method": "POST", "url": url, "request_json": request_json,
+                     "response_excerpt": f"re-granted, new permission id: {new_id}"}
+
+    if name == "re_add_group_member":
+        # undo of remove_site_group_member: add the member back
+        login = op.get("member_login")
+        if not login:
+            raise RuntimeError(f"缺少成员登录名，无法加回组 {op.get('group')}")
+        url = f"{site_url}/_api/web/sitegroups({op['group_id']})/users"
+        body = {"__metadata": {"type": "SP.User"}, "LoginName": login}
+        client.post_json(url, body, accept="application/json;odata=verbose",
+                         headers=sp_headers())
+        return 200, {"method": "POST", "url": url,
+                     "request_json": json.dumps(body),
+                     "response_excerpt": f"member re-added to {op.get('group')}"}
 
     if name == "revoke_sharing_link":
         if op.get("method") == "graph":

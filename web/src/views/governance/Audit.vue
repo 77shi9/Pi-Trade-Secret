@@ -43,7 +43,12 @@
         <el-table-column type="expand">
           <template #default="{row}">
             <div style="padding:8px 24px" class="mono">
-              <div>operation_id: {{ row.operation_id }}</div>
+              <div>operation_id: {{ row.operation_id }}
+                <el-button v-if="row.dry_run === 0 && row.result === 'ok' &&
+                                 UNDOABLE.includes(row.action_type)"
+                           size="small" type="warning" style="margin-left:12px"
+                           @click="undo(row)">撤销此清理</el-button>
+              </div>
               <div v-if="row.url" style="word-break:break-all">URL: {{ row.url }}</div>
               <div v-if="row.response_status">HTTP: {{ row.response_status }}</div>
               <div v-if="row.request_json" style="word-break:break-all">
@@ -64,9 +69,12 @@
 <script setup>
 import { onSiteChanged, selectedSite, siteParam } from '@/siteState'
 import { onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { actionLabel, resultLabel, RESULT_LABELS } from '@/auditLabels'
+
+const UNDOABLE = ['delete_role_assignment', 'remove_site_group_member',
+                  'revoke_sharing_link', 'update_sharing_link_recipients']
 import PathText from '@/components/governance/PathText.vue'
 import PageHeader from '@/components/governance/PageHeader.vue'
 
@@ -81,6 +89,28 @@ function resultTagType(r) {
   if (r === 'ok') return 'success'
   if (r === 'failed') return 'danger'
   return 'info'
+}
+
+async function undo(row) {
+  try {
+    await ElMessageBox.confirm(
+      `将反向执行操作 ${row.operation_id}（重新授权 / 加回组成员 / 重建链接）。` +
+      `撤销本身也会写入审计日志。确认撤销？`,
+      '撤销确认', { type: 'warning', confirmButtonText: '确认撤销', cancelButtonText: '取消' })
+  } catch { return }
+  try {
+    const res = await api('/api/undo', {
+      method: 'POST',
+      body: JSON.stringify({ operation_id: row.operation_id, confirm: true })
+    })
+    const s = res.summary
+    if (s.executed) {
+      ElMessage.success(`撤销完成：成功 ${s.ok} / 失败 ${s.failed}（已入审计）`)
+      load()
+    } else {
+      ElMessage.warning('没有可自动撤销的项——全部需人工处理')
+    }
+  } catch (e) { ElMessage.error(String(e)) }
 }
 
 async function load() {

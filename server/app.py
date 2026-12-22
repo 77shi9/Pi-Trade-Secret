@@ -24,13 +24,14 @@ from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               update_allow_entry, update_zone, zone_in_baseline)
 from query.files import file_access, list_folders, list_sites, search_files
 from query.onenote import resolve_share_link
+from remediate.undo import build_undo_plan, undoable_operations
 from query.offboarding import principal_grants
 from query.tree import build_exception_tree
 from remediate.selective import build_selective_plan
+from remediate.apply import execute_plan
 from query.offboarding import list_site_members, query_grants
 from query.snapshot import (create_snapshot, delete_snapshot, describe_snapshot,
                              diff_snapshots, list_snapshots, rename_snapshot)
-from remediate.apply import execute_plan
 from remediate.plan import build_plan
 from remediate.verify import verify_user
 from scan.scanner import run_scan
@@ -112,6 +113,11 @@ class RemediateBody(BaseModel):
 
 class NoteResolveBody(BaseModel):
     link: str
+
+
+class UndoBody(BaseModel):
+    operation_id: str
+    confirm: bool = False
 
 
 class SelectiveRemediateBody(BaseModel):
@@ -675,6 +681,43 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             return resolve_share_link(body.link)
         except ValueError as error:
             raise HTTPException(400, str(error))
+
+    # ------------------------------------------------------- undo (v22.3) --
+    @app.get("/api/undo/operations")
+    def undo_operations(limit: int = Query(default=20, le=50)) -> dict:
+        conn = open_db()
+        try:
+            return {"operations": undoable_operations(conn, limit=limit)}
+        finally:
+            conn.close()
+
+    @app.post("/api/undo")
+    def undo_operation(body: UndoBody) -> dict:
+        """Reverse one executed cleanup operation (dry-run unless confirm)."""
+        conn = open_db()
+        init_schema(conn)
+        try:
+            try:
+                plan = build_undo_plan(conn, body.operation_id)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+            site_url = plan.get("site_url") or _site_url_from_db(app.state.db_path)
+            if not site_url:
+                raise HTTPException(400, "无法确定站点 URL")
+            client = app.state.apply_client
+            if client is None:
+                client = ScHttpClient(TokenSession())
+            summary = execute_plan(plan, conn, site_url, client=client,
+                                   apply_changes=bool(body.confirm))
+            return {"plan": plan, "confirm": bool(body.confirm), "summary": summary}
+        except RequestError as error:
+            raise HTTPException(502, f"SharePoint/Graph 请求失败: {error}")
+        except HTTPException:
+            raise
+        except Exception as error:
+            raise HTTPException(500, str(error))
+        finally:
+            conn.close()
 
     # ------------------------------------------------ selective (v21.1) --
     @app.get("/api/principals/{principal_key}/grants")

@@ -680,6 +680,61 @@ def cmd_db(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def cmd_undo(args: argparse.Namespace) -> int:
+    """v22.3 — 撤销一次已执行的清理操作（默认 dry-run，--apply 才写入）"""
+    from remediate.apply import execute_plan
+    from remediate.undo import build_undo_plan, undoable_operations
+
+    if not args.list and not args.operation_id:
+        print("需要 operation_id（或 --list 查看最近操作）")
+        return 1
+    if args.list:
+        db_path = Path(args.db)
+        if not db_path.exists():
+            print(f"数据库不存在: {db_path}")
+            return 1
+        conn = connect(db_path); init_schema(conn)
+        try:
+            for o in undoable_operations(conn, limit=20):
+                mark = "可撤销" if o["undoable"] else "不可撤销"
+                print(f"{o['operation_id']:<44}{o['acted_at']:<21}{mark:<6}"
+                      f"{o['actions']} 项动作  类型 {o['action_types']}")
+            return 0
+        finally:
+            conn.close()
+
+    db_path = Path(args.db)
+    conn = connect(db_path); init_schema(conn)
+    try:
+        plan = build_undo_plan(conn, args.operation_id)
+        print(f"撤销方案 {plan['operation_id']}（针对 {args.operation_id}）")
+        for i, op in enumerate(plan["operations"], 1):
+            print(f"  {i:>3}. [{op.get('method','—'):<7}] {op['op']:<28} {op.get('path') or op.get('group') or ''}")
+        for m in plan["skipped"]:
+            print(f"  [人工] {m['action_type']}: {m['reason']}")
+        if not plan["operations"]:
+            print("没有可自动撤销的项——全部需人工处理")
+            return 1
+        site_row = conn.execute(
+            "SELECT site_url FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1"
+        ).fetchone()
+        site_url = (site_row["site_url"] if site_row else "") or ""
+        if not site_url:
+            print("无法确定站点 URL")
+            return 1
+        summary = execute_plan(plan, conn, site_url, apply_changes=args.apply)
+        if not args.apply:
+            print("以上为预览（未写任何数据）。加 --apply 才真正执行撤销。")
+        else:
+            print(f"撤销完成：成功 {summary['ok']} / 失败 {summary['failed']}（已入审计）")
+        return 0
+    except ValueError as error:
+        print(str(error))
+        return 1
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -775,6 +830,16 @@ def main(argv: list[str] | None = None) -> int:
                              help="findings：包含全部状态（默认只看 open）")
     zone_parser.add_argument("--json", default=None, help="report：同时写出 JSON 文件")
     zone_parser.set_defaults(func=cmd_zone)
+
+    undo_parser = sub.add_parser(
+        "undo", help="v22.3 撤销一次已执行的清理操作（默认 dry-run，--apply 才写入）")
+    undo_parser.add_argument("operation_id", nargs="?", default=None,
+                             help="要撤销的 operation_id（配合 --list 可省略）")
+    undo_parser.add_argument("--list", action="store_true", help="列出最近可撤销的操作")
+    undo_parser.add_argument("--db", default=str(DEFAULT_DB))
+    undo_parser.add_argument("--apply", action="store_true",
+                             help="真正执行撤销（默认仅预览）")
+    undo_parser.set_defaults(func=cmd_undo)
 
     db_parser = sub.add_parser(
         "db", help="v21.0 清晰数据库：views（视图清单）/ export（视图导出 CSV）")
