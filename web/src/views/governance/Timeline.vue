@@ -55,7 +55,7 @@ import { onMounted, ref, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
-import { onSiteChanged } from '@/siteState'
+import { siteParam, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
 
@@ -98,7 +98,8 @@ function render(runs) {
 
 async function load() {
   let data
-  try { data = await api('/api/timeline') }
+  try { const qp = new URLSearchParams(siteParam()).toString()
+    data = await api(`/api/timeline${qp ? '?' + qp : ''}`) }
   catch (e) { ElMessage.error(String(e)); return }
   removals.value = data.removals
   await nextTick()

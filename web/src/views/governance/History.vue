@@ -88,7 +88,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
-import { onSiteChanged } from '@/siteState'
+import { siteParam, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import StatusTag from '@/components/governance/StatusTag.vue'
 
@@ -113,7 +113,8 @@ const paged = computed(() => {
 })
 
 async function load() {
-  try { runs.value = (await api('/api/history?limit=200')).runs }
+  try { const qp = new URLSearchParams({ limit: '200', ...siteParam() }).toString()
+    runs.value = (await api(`/api/history?${qp}`)).runs }
   catch (e) { ElMessage.error(String(e)) }
 }
 

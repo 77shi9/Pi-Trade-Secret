@@ -137,7 +137,7 @@ import { onMounted, ref, computed, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
-import { selectedSite, onSiteChanged } from '@/siteState'
+import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import StatusTag from '@/components/governance/StatusTag.vue'
 
@@ -207,7 +207,8 @@ function renderCharts() {
 
 async function load() {
   try {
-    overview.value = await api('/api/overview')
+    const qp = new URLSearchParams(siteParam()).toString()
+    overview.value = await api(`/api/overview${qp ? '?' + qp : ''}`)
     scans.value = (await api('/api/scans')).scans
     try {
       const cs = await api('/api/compliance/summary')

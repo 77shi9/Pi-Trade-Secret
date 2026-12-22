@@ -275,14 +275,17 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             conn.close()
 
     @app.get("/api/history")
-    def history(limit: int = 200) -> dict:
+    def history(limit: int = Query(default=200, le=500),
+                site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             runs = []
             for row in conn.execute(
                 "SELECT run_id, scan_mode, status, started_at, completed_at, "
-                "stats_json, errors_json FROM scan_runs "
-                "ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,)
+                "stats_json, errors_json FROM scan_runs WHERE scan_mode = 'scope_full' "
+                + ("AND site_id = ? " if site else "")
+                + "ORDER BY started_at DESC, rowid DESC LIMIT ?",
+                ([site] if site else []) + [limit]
             ).fetchall():
                 stats = json.loads(row["stats_json"] or "{}")
                 errors = json.loads(row["errors_json"] or "[]")
@@ -305,7 +308,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             conn.close()
 
     @app.get("/api/overview")
-    def overview() -> dict:
+    def overview(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             status = {
@@ -313,15 +316,24 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             }
             last_run = conn.execute(
                 "SELECT run_id, scan_mode, status, started_at, completed_at, "
-                "stats_json, errors_json FROM scan_runs "
-                "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                "stats_json, errors_json FROM scan_runs WHERE scan_mode = 'scope_full' "
+                + ("AND site_id = ? " if site else "")
+                + "ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                (site,) if site else ()
             ).fetchone()
-            tables = {
-                name: conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-                for name in ("objects", "permission_scopes", "role_assignments",
-                             "sharing_links", "site_groups", "site_group_members",
-                             "principals")
-            }
+            site_tables = ("objects", "permission_scopes", "role_assignments",
+                           "sharing_links", "site_groups", "site_group_members")
+            if site:
+                tables = {name: conn.execute(
+                    f"SELECT COUNT(*) FROM {name} WHERE site_id = ?",
+                    (site,)).fetchone()[0] for name in site_tables}
+                tables["principals"] = conn.execute(
+                    "SELECT COUNT(*) FROM principals WHERE last_seen_run_id IN "
+                    "(SELECT run_id FROM scan_runs WHERE site_id = ? "
+                    " AND scan_mode = 'scope_full')", (site,)).fetchone()[0]
+            else:
+                tables = {name: conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
+                          for name in site_tables + ("principals",)}
             latest_runs = get_latest_full_runs(conn)
             groups_count = conn.execute(
                 "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id IN ("
@@ -335,7 +347,10 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             top_scopes = [
                 dict(row) for row in conn.execute(
                     "SELECT scope_type, root_path, inheriting_count "
-                    "FROM permission_scopes ORDER BY inheriting_count DESC LIMIT 5"
+                    "FROM permission_scopes "
+                    + ("WHERE site_id = ? " if site else "")
+                    + "ORDER BY inheriting_count DESC LIMIT 5",
+                    (site,) if site else ()
                 ).fetchall()
             ]
         finally:
@@ -586,14 +601,16 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
 
     # ------------------------------------------------------------ timeline --
     @app.get("/api/timeline")
-    def timeline() -> dict:
+    def timeline(site: str | None = Query(default=None)) -> dict:
         conn = open_db()
         try:
             runs = []
             for row in conn.execute(
                 "SELECT run_id, started_at, completed_at, status, stats_json "
                 "FROM scan_runs WHERE scan_mode = 'scope_full' "
-                "ORDER BY started_at, rowid"
+                + ("AND site_id = ? " if site else "")
+                + "ORDER BY started_at, rowid",
+                (site,) if site else ()
             ).fetchall():
                 stats = json.loads(row["stats_json"] or "{}")
                 runs.append({
@@ -606,8 +623,12 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 })
             removals = [
                 dict(row) for row in conn.execute(
-                    "SELECT removed_at, run_id, object_type, path, name FROM object_removals "
-                    "ORDER BY removed_at DESC, path LIMIT 300"
+                    "SELECT rm.removed_at, rm.run_id, rm.object_type, rm.path, rm.name "
+                    "FROM object_removals rm "
+                    "JOIN scan_runs sr ON sr.run_id = rm.run_id "
+                    + ("WHERE sr.site_id = ? " if site else "")
+                    + "ORDER BY rm.removed_at DESC, rm.path LIMIT 300",
+                    (site,) if site else ()
                 ).fetchall()
             ]
             return {"runs": runs, "removals": removals,
@@ -917,7 +938,8 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
               offset: int = Query(default=0, ge=0),
               result: str | None = Query(default=None),
               action_type: str | None = Query(default=None),
-              target: str | None = Query(default=None)) -> dict:
+              target: str | None = Query(default=None),
+              site: str | None = Query(default=None)) -> dict:
         """Governance operation log (paged + filterable).
 
         total = number of rows matching the filters (NOT the page size).
@@ -930,6 +952,8 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             clauses.append("action_type = ?"); params.append(action_type)
         if target:
             clauses.append("target_email LIKE ?"); params.append(f"%{target}%")
+        if site:
+            clauses.append("site_id = ?"); params.append(site)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         conn = open_db()
         try:

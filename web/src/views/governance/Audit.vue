@@ -62,7 +62,7 @@
 </template>
 
 <script setup>
-import { onSiteChanged, selectedSite } from '@/siteState'
+import { onSiteChanged, selectedSite, siteParam } from '@/siteState'
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
@@ -86,7 +86,7 @@ function resultTagType(r) {
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams({ ...siteParams(), limit: '50',
+    const params = new URLSearchParams({ ...siteParam(), limit: '50',
                                          offset: String((page.value - 1) * 50) })
     if (filters.value.result) params.set('result', filters.value.result)
     if (filters.value.action_type) params.set('action_type', filters.value.action_type)
@@ -97,11 +97,6 @@ async function load() {
     actionTypes.value = data.action_types || []
   } catch (e) { ElMessage.error(String(e)) }
   finally { loading.value = false }
-}
-
-function siteParams() {
-  const s = selectedSite?.value
-  return s ? { site: s } : {}
 }
 
 function reload() { page.value = 1; load() }
