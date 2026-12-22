@@ -770,6 +770,31 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         finally:
             conn.close()
 
+    @app.get("/api/compliance/trend")
+    def compliance_trend(site: str | None = Query(default=None),
+                         zone_id: int | None = Query(default=None),
+                         limit: int = Query(default=60, le=200)) -> dict:
+        """Check-run history: when violations appeared/disappeared (v22.2)."""
+        conn = open_db()
+        try:
+            clauses, params = [], []
+            if site:
+                clauses.append("c.site_id = ?"); params.append(site)
+            if zone_id:
+                clauses.append("c.zone_id = ?"); params.append(zone_id)
+            where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            params.append(limit)
+            rows = [dict(r) for r in conn.execute(
+                "SELECT c.checked_at, c.check_mode, c.findings_count, c.critical, "
+                "c.high, c.medium, c.new_findings, c.resolved_findings, "
+                "z.name AS zone_name FROM compliance_check_runs c "
+                "LEFT JOIN protected_zones z ON z.zone_id = c.zone_id "
+                f"{where} ORDER BY c.checked_at DESC, c.check_run_id DESC LIMIT ?",
+                params)]
+            return {"trend": rows, "total": len(rows)}
+        finally:
+            conn.close()
+
     @app.get("/api/compliance/report")
     def compliance_report_api(site: str | None = Query(default=None)) -> dict:
         conn = open_db()

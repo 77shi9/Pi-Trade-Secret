@@ -191,6 +191,46 @@
                 description="名单为空" :image-size="50" />
     </el-dialog>
 
+    <!-- 核查历史（趋势） -->
+    <el-card shadow="never" style="margin-top:16px" v-if="trend.length">
+      <template #header>
+        <span style="font-weight:700;font-size:16px">📈 核查历史（最近 {{ trend.length }} 次，违规何时出现/消失）</span>
+      </template>
+      <el-table :data="trend" size="small" stripe border>
+        <el-table-column label="时间" width="160">
+          <template #default="{row}">{{ fmt(row.checked_at, true) }}</template>
+        </el-table-column>
+        <el-table-column label="区域" min-width="130">
+          <template #default="{row}">{{ row.zone_name }}</template>
+        </el-table-column>
+        <el-table-column label="方式" width="80">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.check_mode === 'live' ? 'success' : 'info'">
+              {{ row.check_mode === 'live' ? '实时' : '基线' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="开放违规" width="100" align="center">
+          <template #default="{row}">
+            <span :style="row.findings_count ? 'font-weight:700;color:var(--gov-danger)' : 'color:#16a34a;font-weight:700'">
+              {{ row.findings_count }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="严重/高危" width="100" align="center">
+          <template #default="{row}">{{ row.critical }} / {{ row.high }}</template>
+        </el-table-column>
+        <el-table-column label="新增" width="70" align="center">
+          <template #default="{row}">
+            <span :style="row.new_findings ? 'color:var(--gov-danger);font-weight:700' : ''">{{ row.new_findings }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="已消除" width="70" align="center">
+          <template #default="{row}">
+            <span :style="row.resolved_findings ? 'color:#16a34a;font-weight:700' : ''">{{ row.resolved_findings }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <!-- 违规清单 -->
     <el-card shadow="never" style="margin-top:16px">
       <template #header>
@@ -427,6 +467,7 @@ import PathText from '@/components/governance/PathText.vue'
 
 const zones = ref([])
 const summary = ref(null)
+const trend = ref([])
 const findings = ref([])
 const selection = ref([])
 const detailDrawer = ref(false)
@@ -517,7 +558,14 @@ async function loadFindings() {
   finally { loadingFindings.value = false }
 }
 
-function load() { loadSummary(); loadZones(); loadFindings() }
+async function loadTrend() {
+  try {
+    const qp = new URLSearchParams(siteParam()).toString()
+    trend.value = (await api(`/api/compliance/trend${qp ? '?' + qp : ''}`)).trend
+  } catch { trend.value = [] }
+}
+
+function load() { loadSummary(); loadZones(); loadFindings(); loadTrend() }
 
 async function loadZones() {
   try {

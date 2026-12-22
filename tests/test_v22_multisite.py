@@ -247,7 +247,7 @@ class MigrationV6Test(unittest.TestCase):
         conn = connect(self.db_path)
         try:
             result = init_schema(conn)
-            self.assertEqual((result["schema_version"], result["migrated_from"]), (6, 5))
+            self.assertEqual((result["schema_version"], result["migrated_from"]), (7, 5))
             q = lambda sql: [tuple(r) for r in conn.execute(sql).fetchall()]
 
             self.assertEqual(q("SELECT object_key, scope_id FROM objects WHERE object_type = 'site'"),
@@ -274,6 +274,7 @@ class MigrationV6Test(unittest.TestCase):
             cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_log)")}
             self.assertTrue({"site_id", "detail_json"} <= cols)
             self.assertEqual(q("SELECT COUNT(*) FROM compliance_check_runs"), [(0,)])
+            self.assertEqual(q("SELECT COUNT(*) FROM compliance_seen"), [(0,)])
         finally:
             conn.close()
         backups = list(self.dir.glob("governance.sqlite3.backup-v5-*"))

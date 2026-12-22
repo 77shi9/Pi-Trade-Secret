@@ -71,8 +71,9 @@ class ComplianceTestBase(unittest.TestCase):
 class SchemaV5Test(ComplianceTestBase):
     def test_schema_version_and_tables(self):
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        self.assertEqual(version, 6)
-        for table in ("protected_zones", "zone_allowlist", "compliance_findings"):
+        self.assertEqual(version, 7)
+        for table in ("protected_zones", "zone_allowlist", "compliance_findings",
+                      "compliance_check_runs", "compliance_seen"):
             self.conn.execute(f"SELECT COUNT(*) FROM {table}")
 
     def test_effective_scopes_folder(self):

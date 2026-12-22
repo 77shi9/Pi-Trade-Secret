@@ -498,6 +498,53 @@ def evaluate(conn: sqlite3.Connection, zone: dict, scopes: list[dict],
 # Persistence (full replace per zone, with status carry-over)
 # ---------------------------------------------------------------------------
 
+def _sig(f: dict) -> str:
+    """Stable identity of a finding across checks (drives the history)."""
+    raw = "|".join(str(x or "") for x in (
+        f["zone_id"], f["finding_type"], f["scope_id"],
+        f["principal_key"], f["link_id"]))
+    import hashlib
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
+def _update_seen_history(conn: sqlite3.Connection, zone_id: int,
+                         findings: list[dict], checked_at: str) -> dict:
+    """Track first_seen / last_seen / times_seen across checks (v22.2).
+
+    compliance_seen is the durable memory; compliance_findings stays a
+    full-replace view of the latest check. Returns (new, resolved) counts.
+    """
+    import hashlib
+    now_sigs = set()
+    for f in findings:
+        raw = "|".join(str(x or "") for x in (
+            zone_id, f["finding_type"], f["scope_id"], f["principal_key"], f["link_id"]))
+        sig = hashlib.sha1(raw.encode()).hexdigest()
+        now_sigs.add(sig)
+        existing = conn.execute(
+            "SELECT 1 FROM compliance_seen WHERE sig = ?", (sig,)).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE compliance_seen SET last_seen_at = ?, times_seen = times_seen + 1, "
+                "severity = ? WHERE sig = ?",
+                (checked_at, f["severity"], sig))
+        else:
+            conn.execute(
+                "INSERT INTO compliance_seen(sig, zone_id, finding_type, severity, "
+                "scope_id, principal_key, link_id, first_seen_at, last_seen_at, times_seen) "
+                "VALUES (?,?,?,?,?,?,?,?,?,1)",
+                (sig, zone_id, f["finding_type"], f["severity"], f["scope_id"],
+                 f["principal_key"], f["link_id"], checked_at, checked_at))
+            f["is_new"] = True
+    resolved = 0
+    for row in conn.execute(
+        "SELECT sig FROM compliance_seen WHERE zone_id = ?", (zone_id,)).fetchall():
+        if row["sig"] not in now_sigs:
+            resolved += 1
+            conn.execute("DELETE FROM compliance_seen WHERE sig = ?", (row["sig"],))
+    return {"new": sum(1 for f in findings if f.get("is_new")), "resolved": resolved}
+
+
 def _persist_findings(conn: sqlite3.Connection, findings: list[dict]) -> dict:
     if not findings:
         return {"inserted": 0, "carried_over": 0}
@@ -518,19 +565,29 @@ def _persist_findings(conn: sqlite3.Connection, findings: list[dict]) -> dict:
         status = carried.get(sig, "open")
         if status != "open":
             carried_count += 1
+        # first/last seen + times seen come from the durable history
+        seen = conn.execute(
+            "SELECT first_seen_at, last_seen_at, times_seen FROM compliance_seen "
+            "WHERE zone_id = ? AND finding_type = ? AND IFNULL(scope_id,'') = ? "
+            "AND IFNULL(principal_key,'') = ? AND IFNULL(link_id,'') = ?",
+            (zone_id, f["finding_type"], f["scope_id"] or "",
+             f["principal_key"] or "", f["link_id"] or "")).fetchone()
+        first_seen = seen["first_seen_at"] if seen else f["checked_at"]
+        last_seen = seen["last_seen_at"] if seen else f["checked_at"]
+        times_seen = seen["times_seen"] if seen else 1
         conn.execute(
             "INSERT INTO compliance_findings(zone_id, site_id, check_run_id, "
             "check_mode, checked_at, finding_type, severity, scope_id, object_path, "
             "principal_key, principal_name, principal_email, roles, link_id, "
-            "link_type, link_scope, detail_json, status, resolved_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "link_type, link_scope, detail_json, status, resolved_at, "
+            "first_seen_at, last_seen_at, times_seen) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (f["zone_id"], f["site_id"], f["check_run_id"], f["check_mode"],
              f["checked_at"], f["finding_type"], f["severity"], f["scope_id"],
              f["object_path"], f["principal_key"], f["principal_name"],
              f["principal_email"], f["roles"], f["link_id"], f["link_type"],
-             f["link_scope"], f["detail_json"], status,
-             datetime.now(timezone.utc).isoformat(timespec="seconds")
-             if status in ("resolved",) else None))
+             f["link_scope"], f["detail_json"], status, None,
+             first_seen, last_seen, times_seen))
         inserted += 1
     return {"inserted": inserted, "carried_over": carried_count}
 
@@ -547,9 +604,10 @@ def check_zone(conn: sqlite3.Connection, zone_id: int, *,
     if not runs:
         raise ValueError(f"站点 {zone['site_id']} 尚无成功扫描，无法核查")
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    check_run_id = (f"baseline:{runs[0]}" if mode == "baseline"
-                    else "chk:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-                    + "_" + uuid.uuid4().hex[:6])
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    check_run_id = (f"baseline:{runs[0]}:{stamp}_{uuid.uuid4().hex[:6]}"
+                    if mode == "baseline"
+                    else "chk:" + stamp + "_" + uuid.uuid4().hex[:6])
 
     scopes, objects_in_zone, _ = collect_zone_state(
         conn, zone, runs, client=client, mode=mode)
@@ -559,6 +617,8 @@ def check_zone(conn: sqlite3.Connection, zone_id: int, *,
 
     findings = evaluate(conn, zone, scopes, check_run_id, mode, checked_at)
 
+    history = _update_seen_history(conn, zone_id, findings, checked_at)
+
     if mode == "live":
         # live checks leave their own run trace (scan_mode='zone') without
         # touching any baseline tables — provenance for the findings batch
@@ -566,6 +626,7 @@ def check_zone(conn: sqlite3.Connection, zone_id: int, *,
                         + "_" + uuid.uuid4().hex[:6])
         for f in findings:
             f["check_run_id"] = check_run_id
+            f["zone_id"] = zone_id
         site_row = conn.execute(
             "SELECT site_url, graph_site_id FROM scan_runs WHERE site_id = ? "
             "AND scan_mode = 'scope_full' ORDER BY started_at DESC, rowid DESC "
@@ -586,6 +647,16 @@ def check_zone(conn: sqlite3.Connection, zone_id: int, *,
              json.dumps(stats, ensure_ascii=False)))
 
     persist = _persist_findings(conn, findings)
+    counts = {}
+    for f in findings:
+        counts[f["severity"]] = counts.get(f["severity"], 0) + 1
+    conn.execute(
+        "INSERT INTO compliance_check_runs(check_run_id, zone_id, site_id, "
+        "check_mode, checked_at, findings_count, critical, high, medium, "
+        "new_findings, resolved_findings) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (check_run_id, zone_id, zone["site_id"], mode, checked_at,
+         len(findings), counts.get("critical", 0), counts.get("high", 0),
+         counts.get("medium", 0), history["new"], history["resolved"]))
     conn.commit()
 
     counts: dict[str, int] = {}
@@ -714,10 +785,19 @@ def compliance_report(conn: sqlite3.Connection,
     from compliance.zones import list_zones
     summary = compliance_summary(conn, site_id)
     zones = list_zones(conn, site_id=site_id)
+    trend = [dict(r) for r in conn.execute(
+        "SELECT c.checked_at, c.check_mode, c.findings_count, c.critical, c.high, "
+        "c.medium, c.new_findings, c.resolved_findings, z.name AS zone_name "
+        "FROM compliance_check_runs c LEFT JOIN protected_zones z "
+        "ON z.zone_id = c.zone_id "
+        + ("WHERE c.site_id = ? " if site_id else "")
+        + "ORDER BY c.checked_at DESC LIMIT 60",
+        [site_id] if site_id else [])]
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "site_id": site_id,
         "summary": summary,
         "zones": zones,
+        "trend": trend,
         "findings": list_findings(conn, site_id=site_id, status=None, limit=1000),
     }

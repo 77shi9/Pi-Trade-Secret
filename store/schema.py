@@ -22,7 +22,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -266,6 +266,20 @@ TABLES: dict[str, str] = {
             resolved_findings INTEGER NOT NULL DEFAULT 0
         )
     """,
+    "compliance_seen": """
+        CREATE TABLE IF NOT EXISTS compliance_seen (
+            sig TEXT PRIMARY KEY,             -- hash of (zone,type,scope,principal,link)
+            zone_id INTEGER NOT NULL,
+            finding_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            scope_id TEXT,
+            principal_key TEXT,
+            link_id TEXT,
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            times_seen INTEGER NOT NULL DEFAULT 1
+        )
+    """,
     "audit_log": """
         CREATE TABLE IF NOT EXISTS audit_log (
             action_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -310,6 +324,7 @@ INDEXES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_findings_zone ON compliance_findings(zone_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_findings_site ON compliance_findings(site_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_check_runs_zone ON compliance_check_runs(zone_id, checked_at)",
+    "CREATE INDEX IF NOT EXISTS idx_seen_zone ON compliance_seen(zone_id)",
     "CREATE INDEX IF NOT EXISTS idx_audit_site ON audit_log(site_id, acted_at)",
 )
 
@@ -608,6 +623,21 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
             resolved_findings INTEGER NOT NULL DEFAULT 0
         )""",
         "CREATE INDEX IF NOT EXISTS idx_check_runs_zone ON compliance_check_runs(zone_id, checked_at)",
+    ),
+    7: (
+        """CREATE TABLE IF NOT EXISTS compliance_seen (
+            sig TEXT PRIMARY KEY,
+            zone_id INTEGER NOT NULL,
+            finding_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            scope_id TEXT,
+            principal_key TEXT,
+            link_id TEXT,
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            times_seen INTEGER NOT NULL DEFAULT 1
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_seen_zone ON compliance_seen(zone_id)",
     ),
 }
 
