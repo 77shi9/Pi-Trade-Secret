@@ -321,19 +321,26 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 + "ORDER BY started_at DESC, rowid DESC LIMIT 1",
                 (site,) if site else ()
             ).fetchone()
-            site_tables = ("objects", "permission_scopes", "role_assignments",
-                           "sharing_links", "site_groups", "site_group_members")
+            # role_assignments / sharing_links have no site_id column — they
+            # are scoped via permission_scopes (site-qualified keys since v6)
+            site_tables = ("objects", "permission_scopes", "site_groups",
+                           "site_group_members")
+            scope_tables = ("role_assignments", "sharing_links")
             if site:
                 tables = {name: conn.execute(
                     f"SELECT COUNT(*) FROM {name} WHERE site_id = ?",
                     (site,)).fetchone()[0] for name in site_tables}
+                tables.update({name: conn.execute(
+                    f"SELECT COUNT(*) FROM {name} WHERE scope_id IN "
+                    "(SELECT scope_id FROM permission_scopes WHERE site_id = ?)",
+                    (site,)).fetchone()[0] for name in scope_tables})
                 tables["principals"] = conn.execute(
                     "SELECT COUNT(*) FROM principals WHERE last_seen_run_id IN "
                     "(SELECT run_id FROM scan_runs WHERE site_id = ? "
                     " AND scan_mode = 'scope_full')", (site,)).fetchone()[0]
             else:
                 tables = {name: conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-                          for name in site_tables + ("principals",)}
+                          for name in site_tables + scope_tables + ("principals",)}
             latest_runs = get_latest_full_runs(conn)
             groups_count = conn.execute(
                 "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id IN ("

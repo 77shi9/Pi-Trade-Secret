@@ -150,19 +150,22 @@ class MultiSiteIsolationTest(unittest.TestCase):
         self.assertIsNotNone(r1["last_run"]["stage_seconds"])
 
     def test_site_filtering_of_history_timeline_audit(self):
-        # history: only WEB1's runs when filtered
-        runs = self.client.get("/api/history", params={"site": "WEB1"}).json()["runs"]
-        self.assertEqual({r["run_id"] for r in runs if r["run_id"].startswith("2026")},
-                         set()) or None
-        ids = self.client.get("/api/history").json()["runs"]
-        self.assertEqual(len(ids), 2)
-        # audit rows carry site_id after the v6 migration backfill; when a site
-        # is selected, global rows (site_id IS NULL) are excluded
+        # history: one run per site; the site filter selects exactly one
+        self.assertEqual(len(self.client.get("/api/history").json()["runs"]), 2)
+        runs1 = self.client.get("/api/history", params={"site": "WEB1"}).json()["runs"]
+        self.assertEqual(len(runs1), 1)
+        self.assertEqual(runs1[0]["status"], "success")
+        # timeline: runs + removals both carry the site filter
+        self.assertEqual(len(self.client.get("/api/timeline").json()["runs"]), 2)
+        tl = self.client.get("/api/timeline", params={"site": "WEB2"}).json()
+        self.assertEqual(len(tl["runs"]), 1)
+        self.assertIsInstance(tl["removals"], list)
+        # audit rows carry site_id after the v6 migration backfill
         self.client.post("/api/apply", json={"plan": {
             "operation_id": "op-site-test", "target_email": "zone:t",
             "operations": []}, "confirm": False})
-        global_rows = self.client.get("/api/audit").json()["entries"]
-        self.assertGreaterEqual(len(global_rows), 0)  # structure holds
+        self.assertIsInstance(
+            self.client.get("/api/audit").json()["entries"], list)
 
     def test_groups_endpoint_does_not_mix_members_across_sites(self):
         data = self.client.get("/api/groups").json()
