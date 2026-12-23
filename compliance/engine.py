@@ -263,10 +263,12 @@ def collect_zone_state(conn: sqlite3.Connection, zone: dict,
     scope_keys, root = effective_scopes(conn, zone["site_id"], zone["folder_path"])
     if root is None:
         return [], 0, None
+    escaped_prefix = (zone["folder_path"].replace("\\", "\\\\")
+                      .replace("%", "\\%").replace("_", "\\_"))
     objects_in_zone = conn.execute(
         "SELECT COUNT(*) FROM objects WHERE site_id = ? AND "
-        "(path = ? OR path LIKE ? || '/%')",
-        (zone["site_id"], zone["folder_path"], zone["folder_path"])).fetchone()[0]
+        "(path = ? OR path LIKE ? ESCAPE '\\')",
+        (zone["site_id"], zone["folder_path"], escaped_prefix + "/%")).fetchone()[0]
 
     zone_lib = None
     if root and root.get("list_id"):

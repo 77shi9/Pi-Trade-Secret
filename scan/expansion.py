@@ -75,13 +75,14 @@ def _path_lookup(client: Any, drive_id: str, root_path: str, path: str) -> str |
     Used as a fallback when the delta map misses a unique item (delta may omit
     drafts or newly-created items; the path lookup resolves any addressable item).
     """
-    if root_path and path.startswith(root_path):
-        rel = path[len(root_path):].lstrip("/")
+    root_norm = root_path.rstrip("/") if root_path else ""
+    if root_norm and (path == root_norm or path.startswith(root_norm + "/")):
+        rel = path[len(root_norm):].lstrip("/")
     else:
         rel = path.lstrip("/")
     if not rel:
         return None
-    url = f"{GRAPH_BASE}/drives/{drive_id}/root:/{quote(rel, safe='/')}?$select=id"
+    url = f"{GRAPH_BASE}/drives/{drive_id}/root:/{quote(rel, safe='/')}:?$select=id"
     try:
         return entity(client.get_json(url)).get("id")
     except Exception as error:

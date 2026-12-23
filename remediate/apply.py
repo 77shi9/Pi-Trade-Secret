@@ -194,7 +194,8 @@ def _execute_operation(op: dict, client: Any, site_url: str,
         login = op.get("member_login")
         if not login:
             raise RuntimeError(f"组 {op.get('group')} 缺少成员登录名，无法移除")
-        encoded = quote(str(login), safe="")
+        odata_login = str(login).replace("'", "''")
+        encoded = quote(odata_login, safe="")
         url = (f"{site_url}/_api/web/sitegroups({op['group_id']})"
                f"/users/removebyloginname(@v)?@v='{encoded}'")
         client.post_json(url, None, accept="application/json;odata=verbose",

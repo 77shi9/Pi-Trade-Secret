@@ -47,10 +47,11 @@ def search_files(conn: sqlite3.Connection, keyword: str, *,
     tokens = [tk for tk in keyword.strip().split() if tk]
     if not tokens:
         return []
-    where = " AND ".join("(path LIKE ? OR name LIKE ?)" for _ in tokens)
+    where = " AND ".join("(path LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')" for _ in tokens)
     params: list = []
     for tk in tokens:
-        params += [f"%{tk}%", f"%{tk}%"]
+        esc = tk.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params += [f"%{esc}%", f"%{esc}%"]
     if site_id:
         where += " AND site_id = ?"
         params.append(site_id)
@@ -89,8 +90,9 @@ def list_folders(conn: sqlite3.Connection, *, keyword: str = "",
              f"last_seen_run_id IN ({run_ph})"]
     params: list = list(runs)
     for tk in tokens:
-        where.append("(path LIKE ? OR name LIKE ?)")
-        params += [f"%{tk}%", f"%{tk}%"]
+        esc = tk.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where.append("(path LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')")
+        params += [f"%{esc}%", f"%{esc}%"]
     if site_id:
         where.append("site_id = ?")
         params.append(site_id)

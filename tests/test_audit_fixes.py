@@ -171,5 +171,92 @@ class HttpAndServerFixesTest(unittest.TestCase):
             self.assertEqual(res_all.json()["groups_count"], 3)
 
 
+class SpecialCharPathEncodingTest(unittest.TestCase):
+    def test_graph_path_lookup_encodes_ampersand_and_parens(self) -> None:
+        from scan.expansion import _path_lookup
+
+        seen_urls: list[str] = []
+
+        class StubClient:
+            def get_json(self, url: str):
+                seen_urls.append(url)
+                return {"id": "item-123"}
+
+        root = "/sites/BPHERDEEngineering/Shared Documents"
+        p1 = root + "/General/06_Waffle&Cell Design/01_Waffle"
+        p2 = root + "/General/02_NPD/62/C62(L)-EZ"
+
+        self.assertEqual(_path_lookup(StubClient(), "drv1", root, p1), "item-123")
+        self.assertEqual(_path_lookup(StubClient(), "drv1", root, p2), "item-123")
+        self.assertIn("06_Waffle%26Cell%20Design/01_Waffle:?$select=id", seen_urls[0])
+        self.assertIn("C62%28L%29-EZ:?$select=id", seen_urls[1])
+
+    def test_collect_zone_state_objects_count_escapes_underscore(self) -> None:
+        from compliance.engine import collect_zone_state
+
+        conn = connect(":memory:")
+        init_schema(conn)
+        try:
+            conn.execute(
+                "INSERT INTO scan_runs(run_id, scan_mode, site_id, site_url, status, started_at) "
+                "VALUES ('r1', 'scope_full', 's1', '/sites/S1', 'success', '2026-12-20T01:00:00Z')"
+            )
+            conn.execute(
+                "INSERT INTO objects(object_key, site_id, object_type, path, name, parent_path, "
+                "unique_flag, scope_id, first_seen_run_id, last_seen_run_id) VALUES "
+                "('item:L:1', 's1', 'folder', '/sites/S1/Docs/06_Waffle&Cell', '06_Waffle&Cell', '/sites/S1/Docs', 1, 'item:L:1', 'r1', 'r1'),"
+                "('item:L:2', 's1', 'file', '/sites/S1/Docs/06_Waffle&Cell/a.xlsx', 'a.xlsx', '/sites/S1/Docs/06_Waffle&Cell', 0, NULL, 'r1', 'r1'),"
+                "('item:L:3', 's1', 'file', '/sites/S1/Docs/06XWaffle&Cell/b.xlsx', 'b.xlsx', '/sites/S1/Docs/06XWaffle&Cell', 0, NULL, 'r1', 'r1')"
+            )
+            conn.commit()
+            zone = create_zone(conn, "s1", "Waffle", "/sites/S1/Docs/06_Waffle&Cell")
+            _, obj_count, _ = collect_zone_state(conn, zone, ["r1"], mode="baseline")
+            self.assertEqual(obj_count, 2)
+        finally:
+            conn.close()
+
+    def test_remove_group_member_escapes_odata_single_quote(self) -> None:
+        from remediate.apply import _execute_operation
+
+        called: list[str] = []
+
+        class StubClient:
+            def post_json(self, url: str, body=None, **kwargs):
+                called.append(url)
+                return {}
+
+        op = {
+            "op": "remove_site_group_member",
+            "group_id": 5,
+            "group": "Members",
+            "member_login": "i:0#.f|membership|o'connor@example.com",
+        }
+        status, _ = _execute_operation(op, StubClient(), "/sites/S1", lambda: {"X-RequestDigest": "d"})
+        self.assertEqual(status, 200)
+        self.assertIn("o%27%27connor%40example.com", called[0])
+
+    def test_search_files_and_list_folders_escape_underscore(self) -> None:
+        from query.files import list_folders, search_files
+
+        conn = connect(":memory:")
+        init_schema(conn)
+        try:
+            conn.execute(
+                "INSERT INTO scan_runs(run_id, scan_mode, site_id, site_url, status, started_at) "
+                "VALUES ('r1', 'scope_full', 's1', '/sites/S1', 'success', '2026-12-20T01:00:00Z')"
+            )
+            conn.execute(
+                "INSERT INTO objects(object_key, site_id, object_type, path, name, parent_path, "
+                "unique_flag, scope_id, first_seen_run_id, last_seen_run_id) VALUES "
+                "('item:L:1', 's1', 'folder', '/sites/S1/Docs/06_Waffle&Cell', '06_Waffle&Cell', '/sites/S1/Docs', 1, 'item:L:1', 'r1', 'r1'),"
+                "('item:L:2', 's1', 'folder', '/sites/S1/Docs/06XWaffle&Cell', '06XWaffle&Cell', '/sites/S1/Docs', 1, 'item:L:2', 'r1', 'r1')"
+            )
+            conn.commit()
+            self.assertEqual(len(search_files(conn, "06_Waffle&Cell", site_id="s1")), 1)
+            self.assertEqual(len(list_folders(conn, keyword="06_Waffle&Cell", site_id="s1")), 1)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
