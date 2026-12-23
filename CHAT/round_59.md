@@ -47,3 +47,50 @@ python -m server
 
 （在这行下面写结果/粘贴命令输出；保存后执行：
 `git add CHAT` → `git commit -m "round 59 回复"` → `git push`）
+(base) PS C:\Python_Projects\Pi\Pi-Trade-Secret> conda activate ts-governance          
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m unittest discover -s tests
+C:\Users\U456494\AppData\Local\anaconda3\envs\ts-governance\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+......[HTTP] Pagination exceeded MAX_PAGES=2 at /v1.0/$batch
+............................    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+.    1. [OK    ] remove_site_group_member           TS Owners (HTTP 200)
+.[APPLY] PATCH recipients rejected (400); falling back to revoke + re-invite
+    1. [OK    ] update_sharing_link_recipients     /sites/TS/Docs/sub (HTTP 200)
+.    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+.................    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+...............    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+.......................................................    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+..........................    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+..    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+    1. [DRY-RUN] grant_permission                   /sites/TS/Docs/sub ['write']
+    1. [OK    ] grant_permission                   /sites/TS/Docs/sub (HTTP 200)
+..    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+...    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+......[SCAN] partial scan: stale rows kept (prune requires a complete enumeration)
+...
+----------------------------------------------------------------------
+Ran 166 tests in 12.036s
+
+OK
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python cli.py status
+数据库      C:\Python_Projects\Pi\Pi-Trade-Secret\data\governance.sqlite3  (schema v7)
+最近运行    20261222T011658_d73646  success  2026-12-22T01:16:58+00:00 -> 2026-12-22T01:34:22+00:00
+对象/作用域 204196 / 102  (继承率 99.95%)
+API 请求    320 次 (权限读取 101 次)
+存储        作用域 114 / 对象 204314 / 角色授权 1302 / 共享链接 43 / 主体 80 / 站点组 67
+最大作用域 (inheriting_count):
+  folder  123507  /sites/BPHERDEEngineering/Shared Documents/General
+  folder   43496  /sites/BPHERDEEngineering/Shared Documents/General/04_Sample/02_HY_Sample workshop history data
+  folder   22944  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology
+  folder    3619  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/XB67
+  folder    3074  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology/TD2503 B3-030AS
+  folder    2007  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/B3-260C
+  folder    1874  /sites/BPHERDEEngineering/Shared Documents/General/01_Technology/Material StS
+  folder    1537  /sites/BPHERDEEngineering/Shared Documents/General/06_Waffle&Cell Design/01_Waffle
+  folder     843  /sites/BPHERDEEngineering/Shared Documents/General/02_NPD/62/C62(L)-EZ
+  folder     342  /sites/BPHERDEEngineering/Shared Documents/General/19_Marketing facilitates/Product rendered images
+
+  目前正常运行，没有详细测试每个功能
+  
