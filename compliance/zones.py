@@ -168,6 +168,8 @@ def update_zone(conn: sqlite3.Connection, zone_id: int, *, name: str | None = No
 def delete_zone(conn: sqlite3.Connection, zone_id: int) -> int:
     get_zone(conn, zone_id)
     conn.execute("DELETE FROM compliance_findings WHERE zone_id = ?", (zone_id,))
+    conn.execute("DELETE FROM compliance_seen WHERE zone_id = ?", (zone_id,))
+    conn.execute("DELETE FROM compliance_check_runs WHERE zone_id = ?", (zone_id,))
     conn.execute("DELETE FROM zone_allowlist WHERE zone_id = ?", (zone_id,))
     conn.execute("DELETE FROM protected_zones WHERE zone_id = ?", (zone_id,))
     conn.commit()
@@ -196,8 +198,9 @@ def add_allow_entry(conn: sqlite3.Connection, zone_id: int, principal_key: str,
         raise ValueError("principal_key 不能为空")
     if principal_type not in ("user", "spgroup", "m365group"):
         raise ValueError("principal_type 必须是 user/spgroup/m365group")
-    if principal_type == "user" and not principal_key.startswith("user:"):
-        principal_key = f"user:{principal_key.strip().lower()}"
+    if principal_type == "user":
+        raw_user = principal_key[5:] if principal_key.lower().startswith("user:") else principal_key
+        principal_key = f"user:{raw_user.strip().lower()}"
     if principal_type == "spgroup" and principal_key.count(":") == 1:
         # short form from the UI/API ('spgroup:3') -> site-qualified key
         principal_key = spgroup_key(get_zone(conn, zone_id)["site_id"],

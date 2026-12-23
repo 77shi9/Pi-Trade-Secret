@@ -38,14 +38,14 @@ Log "snapshot exit code: $LASTEXITCODE"
 
 # 3. prune old snapshots (keep a year of weekly points)
 & $Python (Join-Path $RepoDir "cli.py") prune --snapshots-only --keep-snapshots $KeepSnapshots *>> $logFile
+Log "prune exit code: $LASTEXITCODE"
 
 # 4. whitelist compliance check (v22.2): all enabled zones, baseline mode;
 #    findings land in the web UI — no manual button press needed anymore
 & $Python (Join-Path $RepoDir "cli.py") zone check *>> $logFile
 Log "whitelist compliance check exit code: $LASTEXITCODE"
-Log "prune exit code: $LASTEXITCODE"
 
-# 4. keep the newest 26 log files
+# 5. keep the newest 26 log files
 $logFiles = Get-ChildItem $logDir -Filter "weekly_*.log" |
     Sort-Object LastWriteTime -Descending
 if ($logFiles.Count -gt 26) {

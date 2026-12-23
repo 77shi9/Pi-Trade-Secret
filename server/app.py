@@ -134,13 +134,22 @@ class AllowUpdateBody(BaseModel):
 # registry is per-app instance (no cross-app shared state)
 
 
-def _site_url_from_db(db_path: str) -> str:
-    conn = connect(db_path)
-    try:
+def _site_url_from_conn(conn) -> str:
+    row = conn.execute(
+        "SELECT site_url FROM scan_runs WHERE scan_mode = 'scope_full' "
+        "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+    ).fetchone()
+    if row is None:
         row = conn.execute(
             "SELECT site_url FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1"
         ).fetchone()
-        return (row["site_url"] if row else "") or ""
+    return (row["site_url"] if row else "") or ""
+
+
+def _site_url_from_db(db_path: str) -> str:
+    conn = connect(db_path)
+    try:
+        return _site_url_from_conn(conn)
     finally:
         conn.close()
 
@@ -171,18 +180,20 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     app.state.scan_client = scan_client
     app.state.apply_client = apply_client
 
+    # Initialize/migrate schema once at app startup instead of every request.
+    _init_conn = connect(db_path)
+    try:
+        init_schema(_init_conn)
+    finally:
+        _init_conn.close()
+
     def open_db():
-        conn = connect(db_path)
-        init_schema(conn)
-        return conn
+        return connect(db_path)
 
     def resolve_site_url(explicit: str | None, conn) -> str:
         if explicit:
             return explicit.rstrip("/")
-        row = conn.execute(
-            "SELECT site_url FROM scan_runs ORDER BY started_at DESC, rowid DESC LIMIT 1"
-        ).fetchone()
-        site = (row["site_url"] if row else "") or app.state.default_site_url or ""
+        site = _site_url_from_conn(conn) or app.state.default_site_url or ""
         if not site:
             raise HTTPException(400, "无法确定站点 URL（数据库无扫描记录，请显式提供）")
         return site.rstrip("/")
@@ -347,16 +358,13 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
             else:
                 tables = {name: conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
                           for name in site_tables + scope_tables + ("principals",)}
-            latest_runs = get_latest_full_runs(conn)
+            latest_runs = get_latest_full_runs(conn, site or None)
             groups_count = conn.execute(
                 "SELECT COUNT(*) FROM site_groups WHERE last_seen_run_id IN ("
-                + ",".join("?" for _ in latest_runs) + ")",
-                latest_runs,).fetchone()[0] if latest_runs else 0
-            last_scan_time = conn.execute(
-                "SELECT started_at FROM scan_runs WHERE scan_mode='scope_full' "
-                "ORDER BY started_at DESC, rowid DESC LIMIT 1"
-            ).fetchone()
-            last_scan_time = last_scan_time["started_at"] if last_scan_time else None
+                + ",".join("?" for _ in latest_runs) + ")"
+                + (" AND site_id = ?" if site else ""),
+                latest_runs + ([site] if site else []),).fetchone()[0] if latest_runs else 0
+            last_scan_time = last_run["started_at"] if last_run else None
             top_scopes = [
                 dict(row) for row in conn.execute(
                     "SELECT scope_type, root_path, inheriting_count "
@@ -496,7 +504,6 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         if not email:
             raise HTTPException(400, "缺少 email")
         conn = open_db()
-        init_schema(conn)
         try:
             try:
                 return build_plan(conn, email)
@@ -510,25 +517,20 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         plan = body.plan
         if not plan.get("operations"):
             raise HTTPException(400, "方案中没有操作")
-        site_url = (body.site_url or plan.get("site_url")
-                    or app.state.default_site_url or "")
-        if not site_url:
-            conn = open_db()
-            try:
-                site_url = _site_url_from_db(app.state.db_path)
-            finally:
-                conn.close()
-        if not site_url:
-            raise HTTPException(400, "无法确定站点 URL")
-
         conn = open_db()
-        init_schema(conn)
         try:
+            site_url = (body.site_url or plan.get("site_url")
+                        or app.state.default_site_url
+                        or _site_url_from_conn(conn))
+            if not site_url:
+                raise HTTPException(400, "无法确定站点 URL")
             client = app.state.apply_client
             if client is None:
                 client = ScHttpClient(TokenSession())
             summary = execute_plan(plan, conn, site_url, client=client,
                                    apply_changes=bool(body.confirm))
+        except HTTPException:
+            raise
         except RequestError as error:
             raise HTTPException(502, f"SharePoint/Graph 请求失败: {error}")
         except Exception as error:
@@ -541,10 +543,9 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     @app.post("/api/verify")
     def verify(body: VerifyBody) -> dict:
         conn = open_db()
-        init_schema(conn)
         try:
             site = (body.site_url or app.state.default_site_url
-                    or _site_url_from_db(app.state.db_path))
+                    or _site_url_from_conn(conn))
         finally:
             conn.close()
         if not site:
@@ -578,10 +579,10 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 stats = run_scan(site, app.state.db_path,
                                  session=session, client=client,
                                  progress=reporter)
-                job.finish(stats.get("status", "success"), stats)
-                # auto snapshot on success: every completed scan becomes a
-                # diffable point in the timeline (named by local time)
-                if job.status == "success":
+                final_status = stats.get("status", "success")
+                # auto snapshot on success BEFORE marking job finished so
+                # polling clients see snapshot_id and committed snapshot data
+                if final_status == "success":
                     job.set_phase("snapshotting")
                     conn = open_db()
                     try:
@@ -594,6 +595,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                         job.update_progress(snapshot_error=str(snap_error))
                     finally:
                         conn.close()
+                job.finish(final_status, stats)
             except Exception as error:
                 job.set_error(str(error))
 
@@ -695,13 +697,12 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
     def undo_operation(body: UndoBody) -> dict:
         """Reverse one executed cleanup operation (dry-run unless confirm)."""
         conn = open_db()
-        init_schema(conn)
         try:
             try:
                 plan = build_undo_plan(conn, body.operation_id)
             except ValueError as error:
                 raise HTTPException(400, str(error))
-            site_url = plan.get("site_url") or _site_url_from_db(app.state.db_path)
+            site_url = plan.get("site_url") or _site_url_from_conn(conn)
             if not site_url:
                 raise HTTPException(400, "无法确定站点 URL")
             client = app.state.apply_client
@@ -1026,7 +1027,10 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         if action_type:
             clauses.append("action_type = ?"); params.append(action_type)
         if target:
-            clauses.append("target_email LIKE ?"); params.append(f"%{target}%")
+            escaped_target = (target.replace("\\", "\\\\")
+                              .replace("%", "\\%").replace("_", "\\_"))
+            clauses.append("target_email LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped_target}%")
         if site:
             clauses.append("site_id = ?"); params.append(site)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
@@ -1042,7 +1046,7 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
                 "ORDER BY acted_at DESC, action_id DESC LIMIT ? OFFSET ?",
                 params + [limit, offset]).fetchall()]
             action_types = sorted(r[0] for r in conn.execute(
-                "SELECT DISTINCT action_type FROM audit_log ORDER BY action_type"))
+                "SELECT DISTINCT action_type FROM audit_log WHERE action_type IS NOT NULL ORDER BY action_type") if r[0])
             return {"entries": rows, "total": total, "limit": limit,
                     "offset": offset, "action_types": action_types}
         finally:

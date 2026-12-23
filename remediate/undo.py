@@ -62,8 +62,6 @@ def build_undo_plan(conn: sqlite3.Connection, operation_id: str) -> dict:
     if not rows:
         raise ValueError(f"操作 {operation_id} 不存在，或没有已成功执行的写动作可撤销")
 
-        undo_operations: list[dict] = []
-    manual: list[dict] = []
     site_id: str | None = rows[0].get("site_id") or None
     runs = get_latest_full_runs(conn, site_id) if site_id else []
     run_ph = ",".join("?" for _ in runs) if runs else "''"

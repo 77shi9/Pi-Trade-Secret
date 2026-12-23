@@ -87,10 +87,12 @@ def effective_scopes(conn: sqlite3.Connection, site_id: str,
     is unknown to the baseline (typo / not yet scanned).
     """
     folder_path = "/" + str(folder_path or "").strip().strip("/")
+    escaped_prefix = (folder_path.replace("\\", "\\\\")
+                      .replace("%", "\\%").replace("_", "\\_"))
     rows = [dict(r) for r in conn.execute(
         "SELECT object_key, object_type, path, name, parent_path, unique_flag, list_id "
-        "FROM objects WHERE site_id = ? AND (path = ? OR path LIKE ? || '/%')",
-        (site_id, folder_path, folder_path))]
+        "FROM objects WHERE site_id = ? AND (path = ? OR path LIKE ? ESCAPE '\\')",
+        (site_id, folder_path, escaped_prefix + "/%"))]
     root = next((r for r in rows if r["path"] == folder_path), None)
     scope_keys: list[str] = []
 

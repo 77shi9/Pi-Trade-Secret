@@ -37,35 +37,40 @@ Trade Secret Governance S3 的后继项目：以 `HasUniqueRoleAssignments` 为�
 
 ```
 s3scope/
-├── cli.py                  # scan / query / plan / apply / verify / status / dump
+├── cli.py                  # scan / query / plan / apply / undo / verify / snapshot / prune / zone / status / dump
 ├── core/                   # auth (TokenSession) + http (ScHttpClient) + parse
-├── scan/                   # Phase 1 作用域发现 + Phase 2 独立对象展开 + 落库
-├── query/                  # 邮箱 → 授权清单
-├── remediate/              # plan（含手动深链接）/ apply / verify
-├── store/                  # SQLite schema v2（增量迁移）
-├── probes/                 # 租户端点/写权限探测脚本（m0 / m0b / m3_probe）
+├── scan/                   # Phase 1 作用域发现 + Phase 2 独立对象展开 + 落库 + 实时进度
+├── query/                  # 成员授权清单 / 文件反查 / 例外权限树 / 快照 diff / 分享链接解析
+├── compliance/             # 白名单敏感区管理 + baseline/live 合规核查 + 历史趋势 + 违规清理方案
+├── remediate/              # plan / selective / apply（dry-run 默认）/ undo 撤销 / verify
+├── store/                  # SQLite schema v7（迁移前自动备份、多站点键隔离、内置只读视图）+ 维护
+├── server/                 # FastAPI 后端接口 + 后台扫描注册表 + 前端静态托管
+├── web/                    # Vue 3 + Element Plus + ECharts 管理平台（pure-admin 底座，13 页面）
+├── scripts/                # Windows 一键环境初始化与每周定时巡检脚本
+├── probes/                 # 租户端点/写权限/增量探针脚本（m0 / m0b / m3_probe / incremental_probe）
 ├── results/                # 探针结果与扫描转储（证据存档）
 ├── plans/                  # 生成的清除方案 JSON
-├── tools/                  # 辅助工具（build_ppt.py）
+├── tools/                  # 辅助工具（console_smoke.py / build_ppt.py）
+├── docs/                   # 用户手册（USER_GUIDE.md）与 UI 迭代指南
 ├── CHAT/                   # Pi 协作通道（round_NN.md + archive/）
-└── tests/                  # 39 个离线测试
+└── tests/                  # 离线单元测试套件（158+ 用例，无需登录）
 ```
 
 运行模型（三层，详见 GOALS.md）：层 1 只读闭环今天可用；层 2 文件/链接级
 自动清除待一次管理员同意；组移除手动（深链接直达）。
 
-## 当前状态：v6.0 — 分层执行模型定稿
+## 当前状态：v22.5+ — 多站点全栈治理平台
 
 | 组件 | 状态 |
 | --- | --- |
 | `core/auth.py` TokenSession（Graph + 站点资源双受众、静默优先、一次交互回退） | 完成 |
-| `core/http.py` ScHttpClient（白名单 / 401 续期 / 429 退避 / 分页 / 写动词） | 完成 |
-| `store/schema.py` Scope 十二表 + `user_version` 增量迁移 | 完成 |
-| m0 / m0b 端点验证（真实租户已确认） | 完成 |
-| `scan/` Phase 1 作用域发现 + Phase 2 独立对象展开 + 落库 | 完成（v3.0） |
-| `cli.py` scan / status | 完成 |
-| `query/` 邮箱 → 授权清单 | 完成（v4.0） |
-| `remediate/` plan / apply / verify | M3 |
+| `core/http.py` ScHttpClient（白名单 / 401 续期 / 429 退避 / `$batch` / 分页保护 / 写动词） | 完成 |
+| `store/schema.py` Schema v7（多站点键隔离、迁移前自动备份、内置只读视图） | 完成 |
+| `scan/` Phase 1 作用域发现 + Phase 2 独立对象展开 + 4 路并发 + 惰性 ID 解析 | 完成 |
+| `query/` 成员清单 / 文件矩阵 / 例外权限树 / 快照 diff / OneNote 链接解析 | 完成 |
+| `compliance/` 白名单敏感区 + baseline/live 核查 + 违规历史趋势 + 违规清理 | 完成 |
+| `remediate/` 全量与勾选清理（dry-run 默认）/ 审计日志 / 反向 undo 撤销 / verify | 完成 |
+| `server/` + `web/` FastAPI 服务层 + Vue3 管理平台（13 页面）+ GitHub Actions CI | 完成 |
 
 ## 快速开始
 

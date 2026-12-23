@@ -117,6 +117,11 @@ class ScHttpClient:
             body = self.request("GET", current, accept=accept)
             yield body
             current = next_link(body)
+        if current is not None:
+            LOGGER.error("[HTTP] Pagination exceeded MAX_PAGES=%d at %s",
+                         MAX_PAGES, _path_of(current))
+            raise RequestError(None, current, "",
+                               f"pagination exceeded MAX_PAGES ({MAX_PAGES})")
 
     def batch_json(self, requests: list[dict]) -> list[dict]:
         """Graph $batch: send up to 20 sub-requests per POST.

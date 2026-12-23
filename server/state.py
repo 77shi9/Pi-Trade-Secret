@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import uuid
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any
@@ -126,24 +127,30 @@ class ScanRegistry:
         with self._lock:
             if self._current is not None and self._current.status == "running":
                 raise RuntimeError("已有扫描在运行中（先等待完成）")
-            from datetime import datetime, timezone
-            run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_api"
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+            run_id = f"{stamp}_{uuid.uuid4().hex[:6]}_api"
             job = ScanJob(run_id, site_url)
             self._jobs[run_id] = job
             self._current = job
             return job
 
     def get(self, run_id: str) -> ScanJob | None:
-        return self._jobs.get(run_id)
+        with self._lock:
+            return self._jobs.get(run_id)
 
     def current(self) -> ScanJob | None:
-        return self._current
+        with self._lock:
+            return self._current
 
     def list_jobs(self) -> list[dict]:
         with self._lock:
             jobs = list(self._jobs.values())
-        return [
-            {"run_id": j.run_id, "site_url": j.site_url, "status": j.status,
-             "started_at": j.started_at, "finished_at": j.finished_at}
-            for j in sorted(jobs, key=lambda x: x.started_at, reverse=True)
-        ]
+        items = []
+        for j in jobs:
+            snap = j.snapshot_state()
+            items.append({
+                "run_id": snap["run_id"], "site_url": snap["site_url"],
+                "status": snap["status"], "started_at": snap["started_at"],
+                "finished_at": snap["finished_at"],
+            })
+        return sorted(items, key=lambda x: x["started_at"], reverse=True)
