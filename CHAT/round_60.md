@@ -37,3 +37,27 @@ python -m unittest discover -s tests
 
 （在这行下面写结果/粘贴命令输出；保存后执行：
 `git add CHAT` → `git commit -m "round 60 回复"` → `git push`）
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m unittest discover -s tests
+C:\Users\U456494\AppData\Local\anaconda3\envs\ts-governance\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+......[HTTP] Pagination exceeded MAX_PAGES=2 at /v1.0/$batch
+................................    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+.    1. [OK    ] remove_site_group_member           TS Owners (HTTP 200)
+.[APPLY] PATCH recipients rejected (400); falling back to revoke + re-invite
+    1. [OK    ] update_sharing_link_recipients     /sites/TS/Docs/sub (HTTP 200)
+.    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+.................    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+...............    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+.......................................................    1. [DRY-RUN] delete_role_assignment             /sites/TS/Docs/sub write
+    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+..........................    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+..    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+    1. [DRY-RUN] grant_permission                   /sites/TS/Docs/sub ['write']
+    1. [OK    ] grant_permission                   /sites/TS/Docs/sub (HTTP 200)
+..    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+...    1. [OK    ] delete_role_assignment             /sites/TS/Docs/sub (HTTP 200)
+......[SCAN] partial scan: stale rows kept (prune requires a complete enumeration)
+...
+----------------------------------------------------------------------
+Ran 170 tests in 13.828s
