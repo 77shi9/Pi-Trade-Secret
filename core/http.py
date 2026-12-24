@@ -128,43 +128,49 @@ class ScHttpClient:
 
         Sub-requests failing with a retriable status (429/503/5xx) are
         re-issued in follow-up batches (<= BATCH_SUB_RETRIES rounds with
-        backoff). Returns responses in caller order: [{id, status, body}].
+        backoff). Normal chunking across >20 requests neither sleeps nor
+        consumes the retry budget. Returns responses in caller order:
+        [{id, status, body}].
         """
-        pending = list(enumerate(requests))
+        if not requests:
+            return []
         results: dict[int, dict] = {}
-        attempt = 0
-        while pending and attempt <= BATCH_SUB_RETRIES:
-            if attempt:
-                time.sleep(backoff_delay(attempt, None))
-            chunk = pending[:BATCH_LIMIT]
-            pending = pending[BATCH_LIMIT:]
-            payload = {
-                "requests": [
-                    {"id": str(position + 1),
-                     "method": str(req.get("method", "GET")).upper(),
-                     "url": req["url"],
-                     **({"body": req["body"]} if "body" in req else {})}
-                    for position, req in chunk
-                ]
-            }
-            raw = self.request("POST", GRAPH_BATCH_URL,
-                               json_body=payload, accept="application/json")
-            responses = raw.get("responses", []) if isinstance(raw, Mapping) else []
-            by_id = {str(r.get("id")): r for r in responses if isinstance(r, Mapping)}
-            for position, req in chunk:
-                key = str(position + 1)
-                response = by_id.get(key) or {
-                    "id": key, "status": 500, "body": {"error": "missing response"}}
-                status = int(response.get("status") or 0)
-                if (status in (429, 503) or status >= 500) and attempt < BATCH_SUB_RETRIES:
-                    pending.append((position, req))
-                    continue
-                results[position] = {"id": key, "status": status,
-                                     "body": response.get("body")}
-            attempt += 1
-        for position, _req in pending:  # retries exhausted
-            results[position] = {"id": str(position + 1), "status": 429,
-                                 "body": {"error": "throttled: retries exhausted"}}
+        queue: list[tuple[int, dict, int]] = [
+            (pos, req, 0) for pos, req in enumerate(requests)
+        ]
+        retry_round = 0
+        while queue:
+            if retry_round > 0:
+                time.sleep(backoff_delay(retry_round, None))
+            next_queue: list[tuple[int, dict, int]] = []
+            for start in range(0, len(queue), BATCH_LIMIT):
+                chunk = queue[start:start + BATCH_LIMIT]
+                payload = {
+                    "requests": [
+                        {"id": str(position + 1),
+                         "method": str(req.get("method", "GET")).upper(),
+                         "url": req["url"],
+                         **({"body": req["body"]} if "body" in req else {})}
+                        for position, req, _retries in chunk
+                    ]
+                }
+                raw = self.request("POST", GRAPH_BATCH_URL,
+                                   json_body=payload, accept="application/json")
+                responses = raw.get("responses", []) if isinstance(raw, Mapping) else []
+                by_id = {str(r.get("id")): r for r in responses if isinstance(r, Mapping)}
+                for position, req, retries in chunk:
+                    key = str(position + 1)
+                    response = by_id.get(key) or {
+                        "id": key, "status": 500, "body": {"error": "missing response"}}
+                    status = int(response.get("status") or 0)
+                    if (status in (429, 503) or status >= 500) and retries < BATCH_SUB_RETRIES:
+                        next_queue.append((position, req, retries + 1))
+                        continue
+                    results[position] = {"id": key, "status": status,
+                                         "body": response.get("body")}
+            queue = next_queue
+            if queue:
+                retry_round += 1
         return [results[position] for position in range(len(requests))]
 
     # -- core -----------------------------------------------------------------------
@@ -191,8 +197,8 @@ class ScHttpClient:
                 status = error.code
                 body = self._read_error_body(error)
                 if status in (429, 503) and attempt < MAX_ATTEMPTS:
-                    headers = error.headers or {}
-                    delay = backoff_delay(attempt, headers.get("Retry-After"))
+                    resp_headers = error.headers or {}
+                    delay = backoff_delay(attempt, resp_headers.get("Retry-After"))
                     LOGGER.warning(
                         "[HTTP] %s %s -> %s; throttled, retrying in %.1fs (attempt %d/%d)",
                         method, _path_of(url), status, delay, attempt, MAX_ATTEMPTS,
@@ -249,7 +255,9 @@ class ScHttpClient:
             raise RequestError(None, url, "", f"only HTTPS is allowed: {parsed.scheme or 'none'}")
         host = (parsed.hostname or "").lower()
         if not any(
-            host == suffix.lstrip(".") or host.endswith(suffix)
+            (host == suffix.lstrip(".") or host.endswith(suffix))
+            if suffix.startswith(".")
+            else (host == suffix)
             for suffix in ALLOWED_HOST_SUFFIXES
         ):
             raise RequestError(None, url, "", f"host not allowed: {host}")

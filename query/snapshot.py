@@ -33,12 +33,12 @@ ORDER BY ps.root_path, ra.principal_key
 """
 
 _MEMBERS_SQL = """
-SELECT m.group_id, sg.group_name, m.member_key, m.member_login,
+SELECT m.site_id, m.group_id, sg.group_name, m.member_key, m.member_login,
        m.member_email, m.member_name, m.member_type
 FROM site_group_members m
 JOIN site_groups sg ON sg.site_id = m.site_id AND sg.group_id = m.group_id
 WHERE m.last_seen_run_id IN ({})
-ORDER BY sg.group_id, m.member_key
+ORDER BY m.site_id, sg.group_id, m.member_key
 """
 
 _LINKS_SQL = """
@@ -80,9 +80,10 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
     members_sql = _MEMBERS_SQL.format(", ".join("?" for _ in run_params))
     for r in conn.execute(members_sql, run_params).fetchall():
         rows.append((
-            f"group:{r['group_id']}", r["group_name"], "site_group",
+            f"group:{r['site_id']}:{r['group_id']}", r["group_name"], "site_group",
             r["member_key"], r["member_type"], r["member_email"], None, None,
             json.dumps({
+                "site_id": r["site_id"],
                 "member_login": r["member_login"],
                 "member_name": r["member_name"],
                 "group_id": r["group_id"],
@@ -121,6 +122,7 @@ def create_snapshot(conn: sqlite3.Connection, trigger: str = "manual",
     return {
         "snapshot_id": snapshot_id,
         "created_at": created_at,
+        "source_run_id": ",".join(runs),
         "source_run_ids": runs,
         "row_count": len(rows),
         "trigger": trigger,

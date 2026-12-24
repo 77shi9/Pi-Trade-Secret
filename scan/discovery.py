@@ -39,10 +39,10 @@ def discover(client: Any, site_url: str, progress=None, executor=None) -> dict:
         f"{site_url}/_api/web?$select=Id,Title,ServerRelativeUrl,HasUniqueRoleAssignments"
     ))
     site_id = str(web.get("Id") or graph_site_id or "")
+    drives_url = f"{GRAPH_BASE}/sites/{graph_site_id}/drives?$top=50&$select=id,name,driveType,webUrl"
+    drive_pages = client.pages(drives_url) if hasattr(client, "pages") else [client.get_json(drives_url)]
     drives = [
-        d for d in entries(client.get_json(
-            f"{GRAPH_BASE}/sites/{graph_site_id}/drives?$top=50&$select=id,name,driveType,webUrl"
-        ))
+        d for page in drive_pages for d in entries(page)
         if isinstance(d, dict) and d.get("driveType") == "documentLibrary"
     ]
     LOGGER.info("[SCAN] site=%s libraries=%d", web.get("Title"), len(drives))

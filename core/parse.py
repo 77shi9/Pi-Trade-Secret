@@ -13,7 +13,7 @@ ROLE_LABELS = {
     "owner": "Full Control",
     "write": "Contribute",
     "read": "Read",
-    "sp.web设计的": "Design",
+    "sp.design": "Design",
 }
 
 

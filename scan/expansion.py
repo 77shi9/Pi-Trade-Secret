@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.http import next_link
 from core.parse import entries, entity, parse_permission, server_relative_path
 from urllib.parse import quote
 
@@ -51,22 +52,31 @@ def build_drive_maps(client: Any, libraries: list[dict], progress=None) -> dict[
     return maps
 
 
+def _paged_permissions(client: Any, url: str) -> list[dict]:
+    """Fetch all pages of a Graph /permissions endpoint."""
+    if hasattr(client, "pages"):
+        out: list[dict] = []
+        for page in client.pages(url):
+            out.extend(parse_permission(e) for e in entries(page) if isinstance(e, dict))
+        return out
+    body = client.get_json(url)
+    return [parse_permission(e) for e in entries(body) if isinstance(e, dict)]
+
+
 def expand_library_root(client: Any, drive_id: str) -> list[dict]:
     """Permissions of a drive root = library-level permission set.
 
     Entries WITHOUT inheritedFrom are direct grants on the library scope;
     entries WITH inheritedFrom belong to ancestor (site) scopes.
     """
-    body = client.get_json(f"{GRAPH_BASE}/drives/{drive_id}/root/permissions")
-    return [parse_permission(e) for e in entries(body) if isinstance(e, dict)]
+    return _paged_permissions(client, f"{GRAPH_BASE}/drives/{drive_id}/root/permissions")
 
 
 def expand_item(client: Any, drive_id: str, graph_item_id: str) -> list[dict]:
     """Permissions of one item (queried only for unique-permission objects)."""
-    body = client.get_json(
-        f"{GRAPH_BASE}/drives/{drive_id}/items/{graph_item_id}/permissions"
+    return _paged_permissions(
+        client, f"{GRAPH_BASE}/drives/{drive_id}/items/{graph_item_id}/permissions"
     )
-    return [parse_permission(e) for e in entries(body) if isinstance(e, dict)]
 
 
 def _path_lookup(client: Any, drive_id: str, root_path: str, path: str) -> str | None:
@@ -150,7 +160,7 @@ def expand_permissions_batch(client: Any, library: dict,
 
     if use_batch:
         pending = list(resolved)
-        round_index = 0
+        retried_paths: set[str] = set()
         while pending:
             chunk = pending[:20]
             pending = pending[20:]
@@ -168,11 +178,19 @@ def expand_permissions_batch(client: Any, library: dict,
                 if status == 200 and isinstance(body, dict):
                     permissions = [parse_permission(e) for e in body.get("value", [])
                                    if isinstance(e, dict)]
+                    more_url = next_link(body)
+                    if more_url:
+                        try:
+                            permissions.extend(_paged_permissions(client, more_url))
+                        except Exception as page_err:
+                            errors.append({"stage": "phase2", "target": item["path"],
+                                           "error": f"permissions nextLink failed: {page_err}"})
                     if progress is not None:
                         progress.permission_done(library["title"], item["path"])
                     results.append((item, permissions, graph_id))
-                elif status == 404 and round_index == 0 and drive_id:
-                    # stale id from the delta map: re-resolve by path once
+                elif status == 404 and item["path"] not in retried_paths and drive_id:
+                    # stale id from the delta map: re-resolve by path once per item
+                    retried_paths.add(item["path"])
                     fresh = _path_lookup(client, drive_id,
                                          library.get("root_path") or "",
                                          item["path"])
@@ -186,7 +204,6 @@ def expand_permissions_batch(client: Any, library: dict,
                     errors.append({"stage": "phase2", "target": item["path"],
                                    "error": f"HTTP {status} for permissions of "
                                             f"{item['path']!r}: {body}"})
-            round_index += 1
         return results
 
     for item, graph_id in resolved:

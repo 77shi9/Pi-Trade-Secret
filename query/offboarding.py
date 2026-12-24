@@ -55,7 +55,7 @@ def query_grants(conn: sqlite3.Connection, email: str,
 
     memberships = [
         dict(row) for row in conn.execute(
-            "SELECT sg.group_id, sg.group_name, sg.is_default_group, m.member_login "
+            "SELECT m.site_id, sg.group_id, sg.group_name, sg.is_default_group, m.member_login "
             "FROM site_group_members m "
             "JOIN site_groups sg ON sg.site_id = m.site_id AND sg.group_id = m.group_id "
             "WHERE (m.member_key = ? OR m.member_email = ?) "

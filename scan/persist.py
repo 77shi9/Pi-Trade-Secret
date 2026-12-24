@@ -310,8 +310,9 @@ class RunWriter:
     def _recompute_inheriting_counts(self) -> None:
         """Count, per unique scope, the objects whose nearest unique ancestor it is."""
         objects = self.conn.execute(
-            "SELECT object_key, path, unique_flag FROM objects WHERE site_id = ?",
-            (self.site_id,),
+            "SELECT object_key, path, unique_flag FROM objects "
+            "WHERE site_id = ? AND last_seen_run_id = ?",
+            (self.site_id, self.run_id),
         ).fetchall()
         by_path = {row["path"]: row for row in objects if row["path"]}
         counts: dict[str, int] = defaultdict(int)
@@ -320,8 +321,10 @@ class RunWriter:
                 continue
             path = row["path"]
             for _ in range(100):  # hop guard
-                parent = path.rsplit("/", 1)[0] if "/" in path else None
-                if not parent:
+                if "/" not in path or path == "/":
+                    break
+                parent = path.rsplit("/", 1)[0] or "/"
+                if parent == path:
                     break
                 parent_row = by_path.get(parent)
                 if parent_row is None:

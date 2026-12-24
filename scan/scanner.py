@@ -17,6 +17,7 @@ category for the M4 research comparison.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -154,6 +155,7 @@ def run_scan(site_url: str, db_path: str | Path, *,
     executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
 
     conn = connect(db_path)
+    writer: RunWriter | None = None
     try:
         init_schema(conn)
         site_url = site_url.rstrip("/")
@@ -240,6 +242,8 @@ def run_scan(site_url: str, db_path: str | Path, *,
 
             items = result["items"].get(library["list_guid"], [])
             unique_items = [i for i in items if i["unique_flag"]]
+            if progress is not None:
+                progress.permissions_start(library["title"], len(unique_items))
             resolved = expansion.resolve_graph_ids(
                 counting, library, unique_items,
                 drive_maps.get(library["drive_id"], {}), errors,
@@ -307,7 +311,8 @@ def run_scan(site_url: str, db_path: str | Path, *,
             "requests": {**dict(counting.counts), "total": counting.total},
             "stage_seconds": {
                 "file_enumeration": round(counting.elapsed.get("sp_items", 0), 2),
-                "permissions": round(counting.elapsed.get("graph_permissions", 0), 2),
+                "permissions": round(counting.elapsed.get("graph_permissions", 0)
+                                     + counting.elapsed.get("graph_batch", 0), 2),
                 "id_map": round(counting.elapsed.get("graph_delta", 0)
                                 + counting.elapsed.get("graph_path_lookup", 0), 2),
                 "groups": round(counting.elapsed.get("sp_groups", 0)
@@ -349,6 +354,22 @@ def run_scan(site_url: str, db_path: str | Path, *,
         LOGGER.info("[SCAN] done run=%s status=%s objects=%d unique=%d requests=%d",
                     run_id, status, total_objects, total_unique, counting.total)
         return stats
+    except BaseException as exc:
+        if writer is not None:
+            try:
+                completed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                conn.execute(
+                    "UPDATE scan_runs SET status = 'failed', completed_at = ?, "
+                    "errors_json = ? WHERE run_id = ? AND status = 'running'",
+                    (completed_at,
+                     json.dumps([{"stage": "fatal", "target": site_url, "error": str(exc)}],
+                                ensure_ascii=False),
+                     run_id),
+                )
+                conn.commit()
+            except Exception:
+                pass
+        raise
     finally:
         executor.shutdown(wait=True)
         conn.close()

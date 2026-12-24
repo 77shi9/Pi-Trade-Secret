@@ -47,16 +47,24 @@ def search_files(conn: sqlite3.Connection, keyword: str, *,
     tokens = [tk for tk in keyword.strip().split() if tk]
     if not tokens:
         return []
-    where = " AND ".join("(path LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')" for _ in tokens)
+    clauses = ["(path LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')" for _ in tokens]
     params: list = []
     for tk in tokens:
         esc = tk.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         params += [f"%{esc}%", f"%{esc}%"]
+    runs = get_latest_full_runs(conn, site_id)
+    if runs:
+        run_ph = ",".join("?" for _ in runs)
+        clauses.append(f"last_seen_run_id IN ({run_ph})")
+        params.extend(runs)
     if site_id:
-        where += " AND site_id = ?"
+        clauses.append("site_id = ?")
         params.append(site_id)
+    candidate_limit = max(int(limit) * 20, 1000)
+    params.append(candidate_limit)
     sql = ("SELECT object_key, site_id, object_type, path, name, unique_flag "
-           f"FROM objects WHERE {where}")
+           f"FROM objects WHERE {' AND '.join(clauses)} "
+           "ORDER BY unique_flag DESC, path LIMIT ?")
     rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
     def score(r: dict) -> tuple:
@@ -103,20 +111,24 @@ def list_folders(conn: sqlite3.Connection, *, keyword: str = "",
 
 
 def _nearest_unique_scope(conn: sqlite3.Connection, site_id: str,
-                          parent_path: str | None) -> tuple[str | None, str | None]:
+                          parent_path: str | None,
+                          runs: list[str] | None = None) -> tuple[str | None, str | None]:
     """Walk up parent_path until a unique-permission object is found.
 
     Returns (scope_object_key, scope_path) or (None, None) when the chain
     tops out without hitting one (falls back to the web scope upstream).
     """
     current = parent_path
+    run_clause = (f" AND last_seen_run_id IN ({','.join('?' for _ in runs)})"
+                  if runs else "")
+    run_params = list(runs) if runs else []
     for _ in range(_HOP_LIMIT):
         if not current:
             return None, None
         row = conn.execute(
             "SELECT object_key, unique_flag, parent_path, object_type, path "
-            "FROM objects WHERE site_id = ? AND path = ?",
-            (site_id, current),
+            f"FROM objects WHERE site_id = ? AND path = ?{run_clause}",
+            [site_id, current, *run_params],
         ).fetchone()
         if row is None:
             return None, None
@@ -153,7 +165,7 @@ def file_access(conn: sqlite3.Connection, object_key: str) -> dict:
         inherited_note = None
     else:
         scope_key, scope_path = _nearest_unique_scope(
-            conn, obj["site_id"], obj["parent_path"])
+            conn, obj["site_id"], obj["parent_path"], runs=runs)
         mode = "inherited"
         inherited_note = scope_path
         if scope_key is None:

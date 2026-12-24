@@ -335,9 +335,9 @@ VIEWS: dict[str, str] = {
     "v_latest_runs": """
         CREATE VIEW IF NOT EXISTS v_latest_runs AS
         SELECT run_id, site_id FROM scan_runs
-        WHERE scan_mode = 'scope_full' AND status != 'failed' AND rowid IN
+        WHERE scan_mode = 'scope_full' AND status IN ('success', 'partial') AND rowid IN
           (SELECT MAX(rowid) FROM scan_runs
-           WHERE scan_mode = 'scope_full' AND status != 'failed' GROUP BY site_id)
+           WHERE scan_mode = 'scope_full' AND status IN ('success', 'partial') GROUP BY site_id)
     """,
     "v_members": """
         CREATE VIEW IF NOT EXISTS v_members AS
@@ -399,7 +399,10 @@ VIEWS: dict[str, str] = {
                AS link_count,
                (SELECT GROUP_CONCAT(z.name) FROM protected_zones z
                  WHERE z.site_id = o.site_id AND z.enabled = 1
-                   AND (o.path = z.folder_path OR o.path LIKE z.folder_path || '/%')) AS zone_names
+                   AND (o.path = z.folder_path
+                        OR o.path LIKE
+                           REPLACE(REPLACE(REPLACE(z.folder_path, '\\', '\\\\'), '%', '\\%'), '_', '\\_')
+                           || '/%' ESCAPE '\\')) AS zone_names
         FROM objects o
         LEFT JOIN permission_scopes ps ON ps.scope_id = o.object_key
         WHERE o.unique_flag = 1
@@ -730,7 +733,7 @@ def get_latest_full_runs(conn: sqlite3.Connection,
     if site_id:
         row = conn.execute(
             "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
-            "AND status != 'failed' AND site_id = ? "
+            "AND status IN ('success', 'partial') AND site_id = ? "
             "ORDER BY started_at DESC, rowid DESC LIMIT 1",
             (site_id,),
         ).fetchone()
@@ -738,8 +741,8 @@ def get_latest_full_runs(conn: sqlite3.Connection,
     return [
         r["run_id"] for r in conn.execute(
             "SELECT run_id FROM scan_runs WHERE scan_mode = 'scope_full' "
-            "AND status != 'failed' AND rowid IN (SELECT MAX(rowid) FROM scan_runs "
-            "WHERE scan_mode = 'scope_full' AND status != 'failed' GROUP BY site_id)"
+            "AND status IN ('success', 'partial') AND rowid IN (SELECT MAX(rowid) FROM scan_runs "
+            "WHERE scan_mode = 'scope_full' AND status IN ('success', 'partial') GROUP BY site_id)"
         ).fetchall()
     ]
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timezone
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from store.schema import get_latest_full_runs, spgroup_key
@@ -28,6 +29,7 @@ from store.schema import get_latest_full_runs, spgroup_key
 VALID_LINK_POLICIES = ("none", "people", "any")
 VALID_MAX_ROLES = ("read", "write", "owner")
 VALID_STATUSES = ("open", "acknowledged", "dismissed", "resolved")
+_UNSET = object()
 
 
 def _now() -> str:
@@ -55,10 +57,22 @@ def _normalize_path(path: str) -> str:
 
 
 def zone_in_baseline(conn: sqlite3.Connection, zone: dict) -> bool:
-    """True when the zone's folder path exists in the scan baseline."""
-    from compliance.engine import effective_scopes
-    keys, root = effective_scopes(conn, zone["site_id"], zone["folder_path"])
-    return bool(keys) and root is not None
+    """True when the zone's folder path exists in the latest scan baseline."""
+    folder_path = _normalize_path(zone["folder_path"])
+    runs = get_latest_full_runs(conn, zone["site_id"])
+    if runs:
+        ph = ",".join("?" for _ in runs)
+        row = conn.execute(
+            "SELECT 1 FROM objects WHERE site_id = ? AND path = ? "
+            f"AND last_seen_run_id IN ({ph}) LIMIT 1",
+            [zone["site_id"], folder_path, *runs],
+        ).fetchone()
+        return row is not None
+    row = conn.execute(
+        "SELECT 1 FROM objects WHERE site_id = ? AND path = ? LIMIT 1",
+        (zone["site_id"], folder_path),
+    ).fetchone()
+    return row is not None
 
 
 # ---------------------------------------------------------------------------
@@ -236,22 +250,26 @@ def remove_allow_entry(conn: sqlite3.Connection, zone_id: int, entry_id: int) ->
 
 
 def update_allow_entry(conn: sqlite3.Connection, zone_id: int, entry_id: int,
-                       *, max_role: str | None = None, note: str | None = None,
-                       display_name: str | None = None) -> dict:
-    """Edit one allowlist entry (role ceiling / note / display name)."""
+                       *, max_role: Any = _UNSET, note: Any = _UNSET,
+                       display_name: Any = _UNSET) -> dict:
+    """Edit one allowlist entry (role ceiling / note / display name).
+
+    Passing max_role=None explicitly clears the per-entry ceiling back to
+    the zone default; omitting max_role leaves it unchanged.
+    """
     get_zone(conn, zone_id)
     row = conn.execute("SELECT * FROM zone_allowlist WHERE entry_id = ? "
                        "AND zone_id = ?", (entry_id, zone_id)).fetchone()
     if row is None:
         raise ValueError(f"白名单条目不存在: {entry_id}")
     fields, params = [], []
-    if max_role is not None:
-        if max_role not in VALID_MAX_ROLES:
+    if max_role is not _UNSET:
+        if max_role is not None and max_role not in VALID_MAX_ROLES:
             raise ValueError(f"max_role 必须是 {'/'.join(VALID_MAX_ROLES)}")
         fields.append("max_role = ?"); params.append(max_role)
-    if note is not None:
+    if note is not _UNSET:
         fields.append("note = ?"); params.append(note)
-    if display_name is not None:
+    if display_name is not _UNSET:
         fields.append("display_name = ?"); params.append(display_name)
     if fields:
         params.append(entry_id)

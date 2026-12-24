@@ -44,15 +44,15 @@ def resolve_share_link(link: str) -> dict:
     if "://" not in link:
         link = "https://" + link
     parsed = urllib.parse.urlsplit(link)
-    host = (parsed.netloc or "").lower()
+    host = (parsed.hostname or "").lower()
     if not host.endswith(_SHAREPOINT_HOST):
         raise ValueError(f"不是 SharePoint 链接（域名 {host or '空'} 不在 *.sharepoint.com）")
 
     query = urllib.parse.parse_qs(parsed.query)
     d_guid = (query.get("d") or [None])[0]
 
-    # ---- form 1: native share link /:x:/r/ -------------------------------
-    marker = re.search(r"/:([a-z]):/(?:r/)?", parsed.path)
+    # ---- form 1: native share link /:x:/r/ (also /g/, /s/, /t/, /p/, /u/) ---
+    marker = re.search(r"/:([a-z]):/(?:[a-z]/)?", parsed.path)
     if marker:
         tail = parsed.path[marker.end():].lstrip("/")          # sites/<site>/<lib>/<name>
         tail_decoded = urllib.parse.unquote(tail)
