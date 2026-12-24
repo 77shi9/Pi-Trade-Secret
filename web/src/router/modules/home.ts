@@ -42,7 +42,7 @@ const children = [
     path: "/note-link",
     name: "NoteLink",
     component: () => import("@/views/governance/NoteLink.vue"),
-    meta: { title: "链接解析", icon: "ri/link-m", showLink: true }
+    meta: { title: "OneNote管理", icon: "ri/link-m", showLink: true }
   },
   {
     path: "/diff",

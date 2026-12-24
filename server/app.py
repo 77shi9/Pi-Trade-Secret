@@ -23,7 +23,11 @@ from compliance.zones import (add_allow_entry, create_zone, delete_zone,
                               allowlist_candidates, remove_allow_entry,
                               update_allow_entry, update_zone, zone_in_baseline)
 from query.files import file_access, list_folders, list_sites, search_files
-from query.onenote import resolve_share_link
+from query.onenote import (
+    build_link_grant_plan, build_link_revoke_plan, delete_resolved_link,
+    get_link_permissions, get_resolved_link, list_resolved_links,
+    save_resolved_link,
+)
 from remediate.undo import build_undo_plan, undoable_operations
 from query.offboarding import principal_grants
 from query.tree import build_exception_tree
@@ -113,6 +117,17 @@ class RemediateBody(BaseModel):
 
 class NoteResolveBody(BaseModel):
     link: str
+
+
+class NoteGrantBody(BaseModel):
+    email: str
+    roles: str = "read"
+    confirm: bool = False
+
+
+class NoteRevokeBody(BaseModel):
+    items: list[dict]
+    confirm: bool = False
 
 
 class UndoBody(BaseModel):
@@ -675,14 +690,115 @@ def create_app(db_path: str | Path, site_url: str | None = None, *,
         finally:
             conn.close()
 
-    # ------------------------------------------------- note link (v21.6) --
+    # ---------------------------------------- note link & permissions (v22.7)
     @app.post("/api/note/resolve")
     def note_resolve(body: NoteResolveBody) -> dict:
-        """Share link -> actual SharePoint storage address (pure parsing)."""
+        """Resolve share link -> save to resolved_links (no overwrite on duplicate)."""
+        conn = open_db()
         try:
-            return resolve_share_link(body.link)
+            return save_resolved_link(conn, body.link)
         except ValueError as error:
             raise HTTPException(400, str(error))
+        finally:
+            conn.close()
+
+    @app.get("/api/note/links")
+    def note_links_list() -> dict:
+        conn = open_db()
+        try:
+            return {"links": list_resolved_links(conn)}
+        finally:
+            conn.close()
+
+    @app.get("/api/note/links/{link_id}")
+    def note_link_detail(link_id: int) -> dict:
+        conn = open_db()
+        try:
+            item = get_resolved_link(conn, link_id)
+            if item is None:
+                raise HTTPException(404, f"未找到链接记录 #{link_id}")
+            return item
+        finally:
+            conn.close()
+
+    @app.delete("/api/note/links/{link_id}")
+    def note_link_delete(link_id: int) -> dict:
+        conn = open_db()
+        try:
+            if not delete_resolved_link(conn, link_id):
+                raise HTTPException(404, f"未找到链接记录 #{link_id}")
+            return {"deleted": True, "link_id": link_id}
+        finally:
+            conn.close()
+
+    @app.get("/api/note/links/{link_id}/permissions")
+    def note_link_permissions(link_id: int,
+                              mode: str = Query(default="auto")) -> dict:
+        """Inspect permissions of a saved resolved link (baseline or live Graph)."""
+        if mode not in ("auto", "baseline", "live"):
+            raise HTTPException(400, "mode 仅支持 auto / baseline / live")
+        conn = open_db()
+        try:
+            client = None
+            if mode == "live":
+                client = app.state.apply_client or ScHttpClient(TokenSession())
+            return get_link_permissions(conn, link_id, mode=mode, client=client)
+        except KeyError as error:
+            raise HTTPException(404, str(error))
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        except RequestError as error:
+            raise HTTPException(502, f"SharePoint/Graph 请求失败: {error}")
+        finally:
+            conn.close()
+
+    @app.post("/api/note/links/{link_id}/permissions/grant")
+    def note_link_grant(link_id: int, body: NoteGrantBody) -> dict:
+        """Grant read/write permission on a resolved SharePoint/OneNote item."""
+        conn = open_db()
+        try:
+            client = app.state.apply_client
+            if client is None and body.confirm:
+                client = ScHttpClient(TokenSession())
+            plan = build_link_grant_plan(conn, link_id, body.email, body.roles,
+                                         client=client)
+            if body.confirm and client is None:
+                client = ScHttpClient(TokenSession())
+            summary = execute_plan(plan, conn, plan["site_url"], client=client,
+                                   apply_changes=bool(body.confirm))
+            return {"plan": plan, "confirm": bool(body.confirm), "summary": summary}
+        except KeyError as error:
+            raise HTTPException(404, str(error))
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        except RequestError as error:
+            raise HTTPException(502, f"SharePoint/Graph 请求失败: {error}")
+        finally:
+            conn.close()
+
+    @app.post("/api/note/links/{link_id}/permissions/revoke")
+    def note_link_revoke(link_id: int, body: NoteRevokeBody) -> dict:
+        """Revoke selected direct permissions or sharing links on a resolved item."""
+        conn = open_db()
+        try:
+            client = app.state.apply_client
+            if client is None and body.confirm:
+                client = ScHttpClient(TokenSession())
+            plan = build_link_revoke_plan(conn, link_id, body.items,
+                                          client=client)
+            if body.confirm and client is None:
+                client = ScHttpClient(TokenSession())
+            summary = execute_plan(plan, conn, plan["site_url"], client=client,
+                                   apply_changes=bool(body.confirm))
+            return {"plan": plan, "confirm": bool(body.confirm), "summary": summary}
+        except KeyError as error:
+            raise HTTPException(404, str(error))
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        except RequestError as error:
+            raise HTTPException(502, f"SharePoint/Graph 请求失败: {error}")
+        finally:
+            conn.close()
 
     # ------------------------------------------------------- undo (v22.3) --
     @app.get("/api/undo/operations")

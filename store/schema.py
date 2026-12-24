@@ -22,7 +22,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 TABLES: dict[str, str] = {
     "scan_runs": """
@@ -303,6 +303,27 @@ TABLES: dict[str, str] = {
             detail_json TEXT                  -- v6: op details (roles/ids/recipients) for undo
         )
     """,
+    "resolved_links": """
+        CREATE TABLE IF NOT EXISTS resolved_links (
+            link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_relative_path TEXT NOT NULL UNIQUE,
+            raw_link TEXT NOT NULL,
+            form TEXT NOT NULL,
+            host TEXT NOT NULL,
+            site_url TEXT NOT NULL,
+            site_name TEXT NOT NULL,
+            library TEXT,
+            library_url TEXT,
+            object_name TEXT,
+            parent_path TEXT,
+            storage_url TEXT NOT NULL,
+            item_guid TEXT,
+            notes TEXT,
+            graph_drive_id TEXT,
+            graph_item_id TEXT,
+            created_at TEXT NOT NULL
+        )
+    """,
 }
 
 INDEXES: tuple[str, ...] = (
@@ -326,6 +347,7 @@ INDEXES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_check_runs_zone ON compliance_check_runs(zone_id, checked_at)",
     "CREATE INDEX IF NOT EXISTS idx_seen_zone ON compliance_seen(zone_id)",
     "CREATE INDEX IF NOT EXISTS idx_audit_site ON audit_log(site_id, acted_at)",
+    "CREATE INDEX IF NOT EXISTS idx_resolved_links_path ON resolved_links(server_relative_path)",
 )
 
 # Read-friendly views over the scan baseline (v21.0, user-requested "清晰数据库"):
@@ -641,6 +663,28 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
             times_seen INTEGER NOT NULL DEFAULT 1
         )""",
         "CREATE INDEX IF NOT EXISTS idx_seen_zone ON compliance_seen(zone_id)",
+    ),
+    8: (
+        """CREATE TABLE IF NOT EXISTS resolved_links (
+            link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_relative_path TEXT NOT NULL UNIQUE,
+            raw_link TEXT NOT NULL,
+            form TEXT NOT NULL,
+            host TEXT NOT NULL,
+            site_url TEXT NOT NULL,
+            site_name TEXT NOT NULL,
+            library TEXT,
+            library_url TEXT,
+            object_name TEXT,
+            parent_path TEXT,
+            storage_url TEXT NOT NULL,
+            item_guid TEXT,
+            notes TEXT,
+            graph_drive_id TEXT,
+            graph_item_id TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_resolved_links_path ON resolved_links(server_relative_path)",
     ),
 }
 
