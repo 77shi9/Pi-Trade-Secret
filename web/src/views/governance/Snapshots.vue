@@ -121,7 +121,7 @@
               </template>
               <template v-else>
                 <el-button size="small" type="primary" link @click="goDiff(row)">
-                  <RiGitCompareLine class="btn-icon" />
+                  <RiArrowLeftRightLine class="btn-icon" />
                   对比
                 </el-button>
                 <el-button size="small" link @click="startEdit(row)">
@@ -161,7 +161,7 @@ import RiFileList3Line from '~icons/ri/file-list-3-line'
 import RiLoopRightLine from '~icons/ri/loop-right-line'
 import RiAddCircleLine from '~icons/ri/add-circle-line'
 import RiHistoryLine from '~icons/ri/history-line'
-import RiGitCompareLine from '~icons/ri/git-compare-line'
+import RiArrowLeftRightLine from '~icons/ri/arrow-left-right-line'
 import RiEditLine from '~icons/ri/edit-line'
 import RiDeleteBinLine from '~icons/ri/delete-bin-line'
 
