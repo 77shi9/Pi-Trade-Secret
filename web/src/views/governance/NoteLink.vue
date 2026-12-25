@@ -23,6 +23,10 @@
           <RiAddLine class="btn-icon" />
           解析并保存
         </el-button>
+        <el-button @click="openBatchDialog">
+          <RiFileList2Line class="btn-icon" />
+          批量导入
+        </el-button>
       </div>
       <div class="dim" style="font-size:12px;margin-top:8px">
         支持 /:o:/ 等原生分享链接（含只读 :b:）及直接 SharePoint 存储地址；若解析后的目标地址已存在，将保留原记录不覆盖。
@@ -315,10 +319,19 @@
               {{ { anonymous: '任何人', organization: '全组织', users: '指定人' }[row.link_scope] || row.link_scope }}
             </template>
           </el-table-column>
-          <el-table-column label="收件人 / 创建者" min-width="200">
+          <el-table-column label="收件人 / 创建者" min-width="230">
             <template #default="{ row }">
-              <div v-if="row.recipients?.length">
-                {{ row.recipients.map(r => r.email || r.name).filter(Boolean).join(', ') }}
+              <div v-if="row.recipients?.length" class="recipient-tags">
+                <el-tag
+                  v-for="(rec, idx) in row.recipients"
+                  :key="(rec.email || rec.name || idx)"
+                  size="small"
+                  :closable="Boolean(!row.inherited && row.removable && row.recipients.length > 1 && rec.email)"
+                  :type="row.inherited ? 'info' : 'primary'"
+                  @close="confirmRemoveRecipient(row, rec)"
+                >
+                  {{ rec.email || rec.name }}
+                </el-tag>
               </div>
               <div v-else class="dim">{{ row.owner_email || row.owner_name || '无指定收件人' }}</div>
             </template>
@@ -357,6 +370,49 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 批量导入弹窗 -->
+    <el-dialog v-model="batchDialog" title="批量导入 OneNote / SharePoint 链接" width="640px">
+      <div class="dim" style="font-size:12px;margin-bottom:8px">
+        每行粘贴一条链接，系统会自动忽略空行；若目标地址已存在，将保留原记录不覆盖。
+      </div>
+      <el-input
+        v-model="batchText"
+        type="textarea"
+        :rows="7"
+        placeholder="每行一条分享链接或直接存储地址"
+      />
+      <div v-if="batchResult" class="batch-result-box">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+          <el-tag size="small" type="info">总计 {{ batchResult.total }}</el-tag>
+          <el-tag size="small" type="success">新增 {{ batchResult.added }}</el-tag>
+          <el-tag size="small" type="warning">重复跳过 {{ batchResult.skipped }}</el-tag>
+          <el-tag size="small" type="danger">失败 {{ batchResult.failed }}</el-tag>
+        </div>
+        <div class="batch-result-list">
+          <div v-for="(item, idx) in batchResult.results" :key="idx" class="batch-result-row">
+            <el-tag
+              size="small"
+              :type="item.status === 'added' ? 'success' : item.status === 'skipped' ? 'warning' : 'danger'"
+            >
+              {{ { added: '新增', skipped: '跳过', failed: '失败' }[item.status] || item.status }}
+            </el-tag>
+            <span class="mono" style="font-size:12px;word-break:break-all;flex:1">
+              {{ item.link?.server_relative_path || item.raw_link }}
+            </span>
+            <span v-if="item.error" class="dim" style="font-size:12px;color:var(--el-color-danger)">
+              {{ item.error }}
+            </span>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="batchDialog = false">关闭</el-button>
+        <el-button type="primary" :loading="batchImporting" @click="submitBatchImport">
+          开始导入
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -377,11 +433,17 @@ import RiShieldKeyholeLine from '~icons/ri/shield-keyhole-line'
 import RiDeleteBin6Line from '~icons/ri/delete-bin-6-line'
 import RiRadarLine from '~icons/ri/radar-line'
 import RiUserAddLine from '~icons/ri/user-add-line'
+import RiFileList2Line from '~icons/ri/file-list-2-line'
 
 const linkInput = ref('')
 const resolving = ref(false)
 const error = ref('')
 const lastNotice = ref(null)
+
+const batchDialog = ref(false)
+const batchText = ref('')
+const batchImporting = ref(false)
+const batchResult = ref(null)
 
 const savedLinks = ref([])
 const loadingList = ref(false)
@@ -633,10 +695,100 @@ async function copy(text) {
   } catch { ElMessage.error('复制失败') }
 }
 
+function openBatchDialog() {
+  batchResult.value = null
+  batchDialog.value = true
+}
+
+async function submitBatchImport() {
+  const lines = batchText.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  if (!lines.length) {
+    ElMessage.warning('请至少粘贴一条链接')
+    return
+  }
+  batchImporting.value = true
+  try {
+    const res = await api('/api/note/resolve/batch', {
+      method: 'POST',
+      body: JSON.stringify({ links: lines }),
+    })
+    batchResult.value = res
+    ElMessage.success(`批量导入完成：新增 ${res.added}，跳过 ${res.skipped}，失败 ${res.failed}`)
+    if (res.added > 0) {
+      await loadLinks()
+    }
+  } catch (e) {
+    ElMessage.error(`批量导入失败：${e}`)
+  } finally {
+    batchImporting.value = false
+  }
+}
+
+async function confirmRemoveRecipient(linkRow, rec) {
+  const email = (rec?.email || '').trim()
+  if (!email || !permLink.value) return
+  try {
+    await ElMessageBox.confirm(
+      `确定从该共享链接中移出 ${email}？移出后其余 ${(linkRow.recipients || []).length - 1} 人仍可访问，操作将写入审计日志。`,
+      '移出单人确认',
+      { type: 'warning', confirmButtonText: '确认移出', cancelButtonText: '取消' }
+    )
+  } catch { return }
+  revoking.value = true
+  try {
+    const res = await api(`/api/note/links/${permLink.value.link_id}/permissions/remove-recipient`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sharing_link_id: linkRow.link_id,
+        remove_email: email,
+        current_recipients: linkRow.recipients || [],
+        link_type: linkRow.link_type,
+        link_scope: linkRow.link_scope,
+        confirm: true,
+      }),
+    })
+    const s = res.summary
+    if (s.failed > 0) {
+      ElMessage.error(`移出失败：${s.failed_details?.[0]?.error || '请查看审计日志'}`)
+    } else {
+      ElMessage.success(`已从共享链接中移出 ${email} 并写入审计日志`)
+      await fetchPermissions('live')
+    }
+  } catch (e) {
+    ElMessage.error(`移出失败：${e}`)
+  } finally {
+    revoking.value = false
+  }
+}
+
 onMounted(() => { loadLinks() })
 </script>
 
 <style scoped>
+.recipient-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.batch-result-box {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-blank);
+}
+.batch-result-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.batch-result-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .parse-bar {
   display: flex;
   gap: 10px;

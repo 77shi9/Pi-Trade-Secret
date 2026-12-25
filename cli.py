@@ -735,6 +735,44 @@ def cmd_undo(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def cmd_notify(args: argparse.Namespace) -> int:
+    """推送高危（critical / high）open 违规至 Teams Webhook 或 SMTP 邮件。"""
+    from core.notify import notify_high_risk
+
+    db_path = Path(args.db)
+    if args.test:
+        res = notify_high_risk(None, site_url=args.site_url, test_mode=True)
+    else:
+        if not db_path.exists():
+            print(f"数据库不存在: {db_path}")
+            return 1
+        conn = connect(db_path)
+        init_schema(conn)
+        try:
+            site_url = args.site_url
+            if not site_url:
+                row = conn.execute(
+                    "SELECT site_url FROM scan_runs WHERE scan_mode = 'scope_full' "
+                    "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                ).fetchone()
+                site_url = (row["site_url"] if row else "") or None
+            res = notify_high_risk(
+                conn,
+                site_url=site_url,
+                zone_id=args.zone,
+                only_new=bool(args.only_new),
+            )
+        finally:
+            conn.close()
+
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    if res.get("sent"):
+        return 0
+    if res.get("reason") in ("no_high_risk_findings", "no_channels_configured"):
+        return 0
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="s3scope", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -850,6 +888,16 @@ def main(argv: list[str] | None = None) -> int:
     db_parser.add_argument("--csv", default=None,
                            help="export：输出 CSV 路径（默认 data/<视图名>.csv）")
     db_parser.set_defaults(func=cmd_db)
+
+    notify_parser = sub.add_parser(
+        "notify", help="推送高危合规违规告警（Teams Webhook / SMTP 邮件）")
+    notify_parser.add_argument("--db", default=str(DEFAULT_DB))
+    notify_parser.add_argument("--zone", type=int, default=None, help="仅筛选指定保护区 ID")
+    notify_parser.add_argument("--site-url", default=None, help="消息中附带的站点 URL")
+    notify_parser.add_argument("--only-new", action="store_true",
+                               help="仅推送首次发现（times_seen = 1）的违规")
+    notify_parser.add_argument("--test", action="store_true", help="发送连通性测试消息")
+    notify_parser.set_defaults(func=cmd_notify)
 
     args = parser.parse_args(argv)
     return args.func(args)

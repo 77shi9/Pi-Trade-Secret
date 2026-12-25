@@ -1,7 +1,8 @@
 export async function api(path, options = {}) {
+  const { headers, ...rest } = options
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
+    ...rest,
+    headers: { 'Content-Type': 'application/json', ...(headers || {}) },
   })
   if (!res.ok) {
     let detail = res.statusText

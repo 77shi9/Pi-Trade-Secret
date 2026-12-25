@@ -607,3 +607,128 @@ def build_link_revoke_plan(conn: sqlite3.Connection, link_id: int, items: list[d
         "operations": operations,
         "skipped": skipped,
     }
+
+
+def save_resolved_links_batch(conn: sqlite3.Connection, raw_links: list[str]) -> dict:
+    """Resolve and persist multiple links in batch without overwriting duplicates.
+
+    Blank lines are ignored. Duplicate ``server_relative_path`` entries
+    (case-insensitive, whether already in DB or earlier in the same batch)
+    are preserved untouched and reported with ``status='skipped'``.
+    """
+    results: list[dict] = []
+    added = 0
+    skipped = 0
+    failed = 0
+    for raw in raw_links or []:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        try:
+            saved = save_resolved_link(conn, text)
+            if saved.get("already_exists"):
+                skipped += 1
+                results.append({
+                    "raw_link": text,
+                    "status": "skipped",
+                    "link": saved,
+                    "error": None,
+                })
+            else:
+                added += 1
+                results.append({
+                    "raw_link": text,
+                    "status": "added",
+                    "link": saved,
+                    "error": None,
+                })
+        except Exception as exc:
+            failed += 1
+            results.append({
+                "raw_link": text,
+                "status": "failed",
+                "link": None,
+                "error": str(exc),
+            })
+    return {
+        "total": len(results),
+        "added": added,
+        "skipped": skipped,
+        "failed": failed,
+        "results": results,
+    }
+
+
+def build_link_remove_recipient_plan(
+    conn: sqlite3.Connection,
+    link_id: int,
+    sharing_link_id: str,
+    remove_email: str,
+    current_recipients: list[dict],
+    *,
+    link_type: str | None = None,
+    link_scope: str | None = None,
+    client: Any | None = None,
+) -> dict:
+    """Build a remediation plan to remove one recipient from a multi-person sharing link."""
+    link = get_resolved_link(conn, link_id)
+    if link is None:
+        raise KeyError(f"未找到链接记录 #{link_id}")
+    sid = str(sharing_link_id or "").strip()
+    if not sid:
+        raise ValueError("缺少共享链接 ID（sharing_link_id）")
+    target_email = str(remove_email or "").strip()
+    if not target_email or "@" not in target_email:
+        raise ValueError("请提供要移出的有效邮箱地址")
+
+    cleaned: list[dict] = []
+    found = False
+    for rec in current_recipients or []:
+        email = str((rec or {}).get("email") or "").strip()
+        if not email:
+            continue
+        if email.lower() == target_email.lower():
+            found = True
+            continue
+        entry: dict[str, Any] = {"email": email}
+        name = (rec or {}).get("name")
+        if name:
+            entry["name"] = str(name)
+        cleaned.append(entry)
+
+    if not found:
+        raise ValueError(f"该共享链接的接收人列表中未找到 {target_email}")
+    if not cleaned:
+        raise ValueError("该共享链接仅剩此 1 名接收人，请直接撤销整条共享链接")
+
+    drive_id = link.get("graph_drive_id")
+    item_id = link.get("graph_item_id")
+    if not (drive_id and item_id):
+        if client is None:
+            raise ValueError("尚未定位该对象的 Graph ID，请先执行一次「实时读取（SharePoint）」")
+        drive_id, item_id = _resolve_graph_ids_live(conn, link, client)
+
+    lt = str(link_type or "").lower()
+    roles = ["write"] if ("edit" in lt or "write" in lt) else ["read"]
+    op_id = f"link_rm_rec_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    return {
+        "operation_id": op_id,
+        "target_email": target_email,
+        "site_url": link["site_url"],
+        "summary": {"selected": 1, "auto_operations": 1, "manual_operations": 0},
+        "operations": [{
+            "op": "update_sharing_link_recipients",
+            "method": "graph",
+            "path": link["server_relative_path"],
+            "graph_drive_id": drive_id,
+            "graph_item_id": item_id,
+            "link_id": sid,
+            "link_type": link_type,
+            "link_scope": link_scope,
+            "removed_email": target_email,
+            "remaining_recipients": cleaned,
+            "roles": roles,
+            "note": f"从共享链接移出 {target_email}（保留 {len(cleaned)} 人）",
+        }],
+        "skipped": [],
+    }

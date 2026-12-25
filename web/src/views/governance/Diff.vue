@@ -1,68 +1,166 @@
 <template>
-  <div class="page">
-    <PageHeader title="变化对比" subtitle="任意两个快照之间的权限增删改（可按成员筛选）" />
-    <el-card>
+  <div class="page-view">
+    <PageHeader title="变化对比" subtitle="任意两个快照之间的权限增删改（可按成员邮箱筛选）" />
+
+    <el-card shadow="never" class="gov-card">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <span>快照 A</span>
-        <el-select v-model="a" placeholder="较早" style="width:200px">
-          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`" :value="s.snapshot_id" />
+        <span class="dim" style="font-weight:600">快照 A</span>
+        <el-select v-model="a" placeholder="较早快照" style="width:210px">
+          <el-option
+            v-for="s in snapshots"
+            :key="s.snapshot_id"
+            :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`"
+            :value="s.snapshot_id"
+          />
         </el-select>
-        <span>→</span>
-        <span>快照 B</span>
-        <el-select v-model="b" placeholder="较近" style="width:200px">
-          <el-option v-for="s in snapshots" :key="s.snapshot_id" :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`" :value="s.snapshot_id" />
+        <RiArrowRightLine class="inline-icon" style="color:var(--text-tertiary)" />
+        <span class="dim" style="font-weight:600">快照 B</span>
+        <el-select v-model="b" placeholder="较近快照" style="width:210px">
+          <el-option
+            v-for="s in snapshots"
+            :key="s.snapshot_id"
+            :label="`#${s.snapshot_id} ${s.name || fmt(s.created_at)}`"
+            :value="s.snapshot_id"
+          />
         </el-select>
-        <el-input v-model="email" placeholder="按邮箱筛选（可选）" style="width:240px" clearable />
-        <el-button type="primary" :loading="loading" @click="run">对比</el-button>
+        <el-input v-model="email" placeholder="按邮箱筛选（可选）" style="width:230px" clearable>
+          <template #prefix>
+            <RiSearchLine class="inline-icon" style="color:var(--text-tertiary)" />
+          </template>
+        </el-input>
+        <el-button type="primary" :loading="loading" @click="run">
+          <RiGitBranchLine class="btn-icon" />
+          开始对比
+        </el-button>
       </div>
     </el-card>
 
     <template v-if="result">
-      <el-row :gutter="12" style="margin-top:12px">
-        <el-col :span="8"><el-card><div class="stat-card"><div class="num" style="color:#b91c1c">{{ result.summary.removed }}</div><div class="label">移除</div></div></el-card></el-col>
-        <el-col :span="8"><el-card><div class="stat-card"><div class="num" style="color:#15803d">{{ result.summary.added }}</div><div class="label">新增</div></div></el-card></el-col>
-        <el-col :span="8"><el-card><div class="stat-card"><div class="num" style="color:#b45309">{{ result.summary.changed }}</div><div class="label">变化</div></div></el-card></el-col>
-      </el-row>
+      <div class="kpi-row" style="margin-top:16px">
+        <div class="kpi-card danger">
+          <div class="kpi-icon-badge danger"><RiIndeterminateCircleLine /></div>
+          <div class="kpi-body">
+            <div class="kpi-num">{{ result.summary.removed }}</div>
+            <div class="kpi-label">移除权限</div>
+          </div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-icon-badge teal"><RiAddCircleLine /></div>
+          <div class="kpi-body">
+            <div class="kpi-num">{{ result.summary.added }}</div>
+            <div class="kpi-label">新增权限</div>
+          </div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-icon-badge warn"><RiExchangeLine /></div>
+          <div class="kpi-body">
+            <div class="kpi-num">{{ result.summary.changed }}</div>
+            <div class="kpi-label">角色变更</div>
+          </div>
+        </div>
+      </div>
 
-      <el-table :data="result.removed" size="small" stripe border style="margin-top:12px">
-        <el-table-column label="🔴 移除" min-width="120"><template #default="{row}">{{ row.grant_kind }}</template></el-table-column>
-        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.object_path" /></template></el-table-column>
-        <el-table-column prop="principal_email" label="成员" min-width="200">
-          <template #default="{row}">{{ row.principal_email || row.principal_key }}</template>
-        </el-table-column>
-        <el-table-column prop="roles" label="角色" width="110" />
-      </el-table>
-      <el-table :data="result.added" size="small" stripe border style="margin-top:12px">
-        <el-table-column label="🟢 新增" min-width="120"><template #default="{row}">{{ row.grant_kind }}</template></el-table-column>
-        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.object_path" /></template></el-table-column>
-        <el-table-column prop="principal_email" label="成员" min-width="200">
-          <template #default="{row}">{{ row.principal_email || row.principal_key }}</template>
-        </el-table-column>
-        <el-table-column prop="roles" label="角色" width="110" />
-      </el-table>
-      <el-table :data="result.changed" size="small" stripe border style="margin-top:12px">
-        <el-table-column label="🟡 变化" min-width="120"><template #default="{row}">{{ row.before.grant_kind }}</template></el-table-column>
-        <el-table-column label="位置" min-width="170"><template #default="{row}"><PathText :path="row.before.object_path" /></template></el-table-column>
-        <el-table-column label="成员" min-width="200"><template #default="{row}">{{ row.before.principal_key }}</template></el-table-column>
-        <el-table-column label="前 → 后" min-width="160">
-          <template #default="{row}">{{ row.before.roles }} → {{ row.after.roles }}</template>
-        </el-table-column>
-      </el-table>
+      <el-card shadow="never" class="gov-card" style="margin-top:16px">
+        <template #header>
+          <div class="card-header-bar">
+            <span class="card-title">
+              <RiIndeterminateCircleLine class="card-title-icon" style="color:var(--gov-danger)" />
+              移除（{{ result.removed.length }}）
+            </span>
+          </div>
+        </template>
+        <el-table :data="result.removed" size="small" stripe>
+          <el-table-column label="类型" width="140">
+            <template #default="{ row }">{{ row.grant_kind }}</template>
+          </el-table-column>
+          <el-table-column label="位置" min-width="200">
+            <template #default="{ row }"><PathText :path="row.object_path" /></template>
+          </el-table-column>
+          <el-table-column label="成员" min-width="200">
+            <template #default="{ row }">{{ row.principal_email || row.principal_key }}</template>
+          </el-table-column>
+          <el-table-column prop="roles" label="角色" width="120" />
+        </el-table>
+        <el-empty v-if="!result.removed.length" description="无移除项" :image-size="40" />
+      </el-card>
+
+      <el-card shadow="never" class="gov-card" style="margin-top:16px">
+        <template #header>
+          <div class="card-header-bar">
+            <span class="card-title">
+              <RiAddCircleLine class="card-title-icon" style="color:var(--gov-accent)" />
+              新增（{{ result.added.length }}）
+            </span>
+          </div>
+        </template>
+        <el-table :data="result.added" size="small" stripe>
+          <el-table-column label="类型" width="140">
+            <template #default="{ row }">{{ row.grant_kind }}</template>
+          </el-table-column>
+          <el-table-column label="位置" min-width="200">
+            <template #default="{ row }"><PathText :path="row.object_path" /></template>
+          </el-table-column>
+          <el-table-column label="成员" min-width="200">
+            <template #default="{ row }">{{ row.principal_email || row.principal_key }}</template>
+          </el-table-column>
+          <el-table-column prop="roles" label="角色" width="120" />
+        </el-table>
+        <el-empty v-if="!result.added.length" description="无新增项" :image-size="40" />
+      </el-card>
+
+      <el-card shadow="never" class="gov-card" style="margin-top:16px">
+        <template #header>
+          <div class="card-header-bar">
+            <span class="card-title">
+              <RiExchangeLine class="card-title-icon" style="color:var(--gov-warning)" />
+              角色变更（{{ result.changed.length }}）
+            </span>
+          </div>
+        </template>
+        <el-table :data="result.changed" size="small" stripe>
+          <el-table-column label="类型" width="140">
+            <template #default="{ row }">{{ row.before.grant_kind }}</template>
+          </el-table-column>
+          <el-table-column label="位置" min-width="200">
+            <template #default="{ row }"><PathText :path="row.before.object_path" /></template>
+          </el-table-column>
+          <el-table-column label="成员" min-width="200">
+            <template #default="{ row }">{{ row.before.principal_key }}</template>
+          </el-table-column>
+          <el-table-column label="前 → 后" min-width="160">
+            <template #default="{ row }">{{ row.before.roles }} → {{ row.after.roles }}</template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!result.changed.length" description="无角色变更" :image-size="40" />
+      </el-card>
     </template>
+
+    <el-card v-else shadow="never" class="gov-card" style="margin-top:16px">
+      <el-empty
+        :description="snapshots.length < 2 ? '至少需要 2 个快照才能对比变化，请先在「仪表盘」完成扫描或创建快照' : '请选择两个快照并点击「开始对比」'"
+        :image-size="56"
+      />
+    </el-card>
   </div>
 </template>
 
 <script setup>
 import { onSiteChanged } from '@/siteState'
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
 
-import { useRoute, useRouter } from 'vue-router'
+import RiArrowRightLine from '~icons/ri/arrow-right-line'
+import RiSearchLine from '~icons/ri/search-line'
+import RiGitBranchLine from '~icons/ri/git-branch-line'
+import RiIndeterminateCircleLine from '~icons/ri/indeterminate-circle-line'
+import RiAddCircleLine from '~icons/ri/add-circle-line'
+import RiExchangeLine from '~icons/ri/exchange-line'
+
 const route = useRoute()
-const router = useRouter()
 const snapshots = ref([])
 const a = ref(null)
 const b = ref(null)
@@ -96,9 +194,9 @@ async function run() {
   } finally { loading.value = false }
 }
 
-// 站点切换时刷新快照列表
-onSiteChanged(async () => {
+const unsubSite = onSiteChanged(async () => {
   try { snapshots.value = (await api('/api/snapshots')).snapshots }
   catch (e) { ElMessage.error(String(e)) }
 })
+onUnmounted(() => { unsubSite?.() })
 </script>

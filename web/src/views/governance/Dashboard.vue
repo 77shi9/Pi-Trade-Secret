@@ -51,8 +51,91 @@
       <pre v-if="showLog && currentLines.length" class="progress-log">{{ currentLines.join('\n') }}</pre>
     </div>
 
+    <!-- 空数据库首次使用引导 -->
+    <section v-if="isEmptyDb" class="onboarding-card">
+      <div class="onboarding-hero">
+        <div class="onboarding-badge">
+          <RiRocket2Line />
+        </div>
+        <div>
+          <h2 class="onboarding-title">欢迎使用 SharePoint 权限治理平台</h2>
+          <p class="onboarding-desc">
+            当前数据库尚无站点底账记录。输入目标 SharePoint 站点地址启动首次扫描，或先前往 OneNote 管理模块处理分享链接。
+          </p>
+        </div>
+      </div>
+
+      <div class="onboarding-action">
+        <el-input
+          v-model="newSite"
+          size="large"
+          placeholder="https://contoso.sharepoint.com/sites/your-site（留空则扫描默认配置站点）"
+          clearable
+          @keyup.enter="startScan"
+        />
+        <el-button type="primary" size="large" :loading="starting" @click="startScan">
+          <RiPlayFill class="btn-icon" />
+          启动首次扫描
+        </el-button>
+      </div>
+      <div class="onboarding-hint">
+        首次扫描会自动建立权限底账与初始快照，扫描期间可在本页实时查看枚举与权限读取进度。
+      </div>
+
+      <div class="onboarding-steps">
+        <div class="step-box active">
+          <div class="step-head">
+            <span class="step-num">STEP 01</span>
+            <el-tag size="small" type="primary" effect="light">推荐先执行</el-tag>
+          </div>
+          <div class="step-title">
+            <RiRadarLine class="step-icon" />
+            扫描站点权限底账
+          </div>
+          <p class="step-desc">
+            在上方输入站点 URL 并启动扫描，自动采集目录树、例外权限作用域、站点组与共享链接。
+          </p>
+        </div>
+
+        <div class="step-box">
+          <div class="step-head">
+            <span class="step-num">STEP 02</span>
+          </div>
+          <div class="step-title">
+            <RiShieldUserLine class="step-icon" />
+            配置白名单合规基线
+          </div>
+          <p class="step-desc">
+            划定受保护的敏感目录并一键导入当前成员为基线，后续扫描自动识别越权与高危新增。
+          </p>
+          <el-button link type="primary" class="step-link" @click="router.push('/compliance')">
+            前往白名单合规
+            <RiArrowRightLine class="btn-icon-right" />
+          </el-button>
+        </div>
+
+        <div class="step-box">
+          <div class="step-head">
+            <span class="step-num">STEP 03</span>
+            <el-tag size="small" type="success" effect="light">可立即使用</el-tag>
+          </div>
+          <div class="step-title">
+            <RiBookOpenLine class="step-icon" />
+            管理 OneNote 分享链接
+          </div>
+          <p class="step-desc">
+            支持批量粘贴多条 OneNote 链接，实时查询访问人员并从多人链接中精确移出单人权限。
+          </p>
+          <el-button link type="primary" class="step-link" @click="router.push('/note-link')">
+            前往 OneNote 管理
+            <RiArrowRightLine class="btn-icon-right" />
+          </el-button>
+        </div>
+      </div>
+    </section>
+
     <!-- 4 列核心 KPI -->
-    <div class="kpi-grid-4" v-if="overview">
+    <div class="kpi-grid-4" v-if="overview && !isEmptyDb">
       <div class="kpi-card">
         <div class="kpi-icon-badge"><RiDatabase2Line /></div>
         <div class="kpi-body">
@@ -87,7 +170,7 @@
     </div>
 
     <!-- 次要元信息条 -->
-    <div class="meta-strip" v-if="overview">
+    <div class="meta-strip" v-if="overview && !isEmptyDb">
       <span class="meta-item">
         <RiLink class="meta-item-icon" />
         <span>共享链接</span>
@@ -114,7 +197,7 @@
     </div>
 
     <!-- 图表行 -->
-    <div class="chart-row" v-if="overview">
+    <div class="chart-row" v-if="overview && !isEmptyDb">
       <el-card shadow="never" class="gov-card">
         <template #header>
           <div class="card-header-bar">
@@ -157,7 +240,7 @@
     </div>
 
     <!-- 扫描记录 -->
-    <el-card shadow="never" class="gov-card" style="margin-top:16px">
+    <el-card v-if="!isEmptyDb" shadow="never" class="gov-card" style="margin-top:16px">
       <template #header>
         <div class="card-header-bar">
           <span class="card-title">
@@ -209,6 +292,7 @@
 
 <script setup>
 import { onMounted, ref, computed, onUnmounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { api, fmt } from '@/api/governance'
@@ -231,7 +315,13 @@ import RiPlayFill from '~icons/ri/play-fill'
 import RiRefreshLine from '~icons/ri/refresh-line'
 import RiLoader4Line from '~icons/ri/loader-4-line'
 import RiTerminalBoxLine from '~icons/ri/terminal-box-line'
+import RiRocket2Line from '~icons/ri/rocket-2-line'
+import RiRadarLine from '~icons/ri/radar-line'
+import RiShieldUserLine from '~icons/ri/shield-user-line'
+import RiBookOpenLine from '~icons/ri/book-open-line'
+import RiArrowRightLine from '~icons/ri/arrow-right-line'
 
+const router = useRouter()
 const PALETTE = ['#0f2942', '#0d9488', '#d97706', '#64748b', '#dc2626', '#2563eb']
 const overview = ref(null)
 const scans = ref([])
@@ -245,6 +335,13 @@ let donutChartInst = null
 const currentJob = ref(null)
 const showLog = ref(true)
 const currentLines = computed(() => currentJob.value?.lines || [])
+
+const isEmptyDb = computed(() => {
+  if (!overview.value) return false
+  if (overview.value.scan_running || currentJob.value?.status === 'running') return false
+  const hasObjects = (overview.value.tables?.objects || 0) > 0
+  return !overview.value.last_run && !hasObjects && scans.value.length === 0
+})
 
 const fmtNum = (v) => Number(v ?? 0).toLocaleString()
 const dbSize = computed(() => {
@@ -379,19 +476,26 @@ async function startScan() {
     await api('/api/scan', { method: 'POST', body: JSON.stringify(body) })
     showLog.value = true
     await pollUntilDone()
+    if (disposed) return
     await load()
     newSite.value = ''
   } catch (e) {
-    ElMessage.warning(String(e).startsWith('409') ? '已有扫描在运行中' : `启动失败：${e}`)
+    if (!disposed) {
+      ElMessage.warning(String(e).startsWith('409') ? '已有扫描在运行中' : `启动失败：${e}`)
+    }
   }
   starting.value = false
 }
 
 async function pollUntilDone() {
   for (let i = 0; i < 2400; i++) {
+    if (disposed) return
     await new Promise(r => setTimeout(r, 1500))
+    if (disposed) return
     await pollRunning()
+    if (disposed) return
     scans.value = (await api('/api/scans')).scans
+    if (disposed) return
     if (!scans.value.find(s => s.status === 'running')
         && currentJob.value && currentJob.value.status !== 'running') {
       await load(); return
@@ -400,9 +504,13 @@ async function pollUntilDone() {
 }
 
 async function pollRunning() {
+  if (disposed) return
   const r = scans.value.find(s => s.status === 'running')
   if (!r) return
-  try { currentJob.value = await api(`/api/scans/${r.run_id}`) } catch {}
+  try {
+    const job = await api(`/api/scans/${r.run_id}`)
+    if (!disposed) currentJob.value = job
+  } catch {}
 }
 
 function onResize() {
@@ -412,8 +520,10 @@ function onResize() {
 
 let timer = null
 let unsubSite = null
+let disposed = false
 
 onMounted(async () => {
+  disposed = false
   unsubSite = onSiteChanged(() => { load(); pollRunning() })
   await load()
   await pollRunning()
@@ -422,6 +532,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  disposed = true
   clearInterval(timer)
   unsubSite?.()
   window.removeEventListener('resize', onResize)
@@ -475,4 +586,121 @@ onUnmounted(() => {
 .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .legend-name { flex: 1; color: var(--text-secondary); font-size: 13px; }
 .legend-val { font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* 空数据库首次使用引导 */
+.onboarding-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--gov-primary);
+  border-radius: var(--radius-md);
+  padding: 28px 30px;
+  box-shadow: var(--shadow-card);
+}
+.onboarding-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.onboarding-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0f2942 0%, #0d9488 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex: none;
+}
+.onboarding-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+.onboarding-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.onboarding-action {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+}
+@media (max-width: 768px) {
+  .onboarding-action { flex-direction: column; }
+}
+.onboarding-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.onboarding-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-subtle);
+}
+@media (max-width: 960px) {
+  .onboarding-steps { grid-template-columns: 1fr; }
+}
+.step-box {
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+}
+.step-box.active {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.step-num {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--gov-primary);
+}
+.step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+.step-icon {
+  font-size: 17px;
+  color: var(--gov-accent);
+}
+.step-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  flex: 1;
+}
+.step-link {
+  margin-top: 12px;
+  align-self: flex-start;
+  padding: 0;
+  font-weight: 600;
+}
+.btn-icon-right {
+  margin-left: 4px;
+  font-size: 15px;
+}
 </style>

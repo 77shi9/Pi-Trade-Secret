@@ -28,6 +28,7 @@ DEFAULT_CLIENT_ID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"  # Microsoft Graph Po
 DEFAULT_TENANT_ID = "organizations"
 DEFAULT_CACHE_PATH = BASE_DIR / ".cache" / "msal_cache.bin"
 SHAREPOINT_HOST_SUFFIX = ".sharepoint.com"
+WRITE_GRAPH_SCOPES = ("Sites.Read.All", "Files.ReadWrite.All")
 
 
 class AuthenticationError(RuntimeError):
@@ -88,7 +89,15 @@ class TokenSession:
             self._cache = msal.SerializableTokenCache()
             if self.cache_path.exists():
                 LOGGER.info("[AUTH] Loading token cache: %s", self.cache_path)
-                self._cache.deserialize(self.cache_path.read_text(encoding="utf-8"))
+                try:
+                    self._cache.deserialize(self.cache_path.read_text(encoding="utf-8"))
+                except Exception as error:
+                    LOGGER.warning("[AUTH] Corrupt token cache %s (%s); resetting clean.", self.cache_path, error)
+                    try:
+                        self.cache_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    self._cache = msal.SerializableTokenCache()
             else:
                 LOGGER.info("[AUTH] No token cache found; starting clean.")
             self._app = msal.PublicClientApplication(
@@ -197,3 +206,54 @@ class TokenSession:
                 break
         LOGGER.info("[AUTH] Token acquired (audience=%s, user=%s).", claims.get("aud"), username)
         return result["access_token"], account
+
+
+def current_auth_status(cache_path: str | Path | None = None) -> dict:
+    """Inspect cached MSAL accounts without triggering any interactive login."""
+    path = Path(cache_path) if cache_path else DEFAULT_CACHE_PATH
+    if not path.exists():
+        return {"signed_in": False, "account": None, "accounts": [], "cache_exists": False}
+    cache = msal.SerializableTokenCache()
+    try:
+        cache.deserialize(path.read_text(encoding="utf-8"))
+    except Exception as error:
+        LOGGER.warning("[AUTH] Corrupt token cache %s (%s); clearing.", path, error)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return {"signed_in": False, "account": None, "accounts": [], "cache_exists": False, "recovered_corrupt": True}
+    app = msal.PublicClientApplication(
+        os.environ.get("MSAL_CLIENT_ID") or DEFAULT_CLIENT_ID,
+        authority=f"https://login.microsoftonline.com/{os.environ.get('MSAL_TENANT_ID') or DEFAULT_TENANT_ID}",
+        token_cache=cache,
+    )
+    accounts = [
+        {
+            "username": a.get("username"),
+            "name": a.get("name") or a.get("username"),
+            "tenant_id": a.get("realm"),
+        }
+        for a in (app.get_accounts() or [])
+        if isinstance(a, dict)
+    ]
+    return {
+        "signed_in": bool(accounts),
+        "account": accounts[0] if accounts else None,
+        "accounts": accounts,
+        "cache_exists": True,
+    }
+
+
+def clear_auth_cache(cache_path: str | Path | None = None) -> bool:
+    """Delete the local MSAL token cache so the next action prompts a fresh login."""
+    path = Path(cache_path) if cache_path else DEFAULT_CACHE_PATH
+    if not path.exists():
+        return False
+    try:
+        path.unlink()
+        LOGGER.info("[AUTH] Cleared token cache: %s", path)
+        return True
+    except OSError as error:
+        LOGGER.warning("[AUTH] Failed to clear token cache %s: %s", path, error)
+        return False

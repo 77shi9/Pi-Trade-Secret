@@ -1,76 +1,133 @@
 <template>
-  <div class="page">
-    <PageHeader title="成员目录" subtitle="站点全部成员：组关系、直接授权与共享链接汇总" />
-    <el-card>
-      <div style="display:flex;gap:10px;align-items:center">
-        <el-input v-model="keyword" placeholder="搜索邮箱 / 姓名" style="max-width:360px" clearable />
-        <el-tag type="info">共 {{ filtered.length }} 名成员</el-tag>
-        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
-        <el-checkbox v-model="onlyException">只看有例外权限的成员</el-checkbox>
-      </div>
-    </el-card>
+  <div class="page-view">
+    <PageHeader title="成员目录" subtitle="站点全部成员：组关系、直接授权与共享链接汇总">
+      <el-button :loading="loading" @click="load">
+        <RiRefreshLine class="btn-icon" />
+        刷新
+      </el-button>
+    </PageHeader>
 
-    <el-table :data="paged" size="small" stripe border style="margin-top:12px">
-      <el-table-column type="expand">
-        <template #default="{row}">
-          <div style="padding:8px 24px">
-            <div v-if="row.groups.length" class="section-title" style="margin-top:0">组成员关系</div>
-            <el-tag v-for="g in row.groups" :key="g.group_id" size="small"
-                    :type="isSystem(g.group_name) ? 'info' : 'warning'"
-                    style="margin:0 6px 6px 0">{{ g.group_name }}</el-tag>
-            <div v-if="row.direct_grants.length" class="section-title">直接授权</div>
-            <div v-for="(g, i) in row.direct_grants" :key="'d'+i" class="mono"
-                 style="margin-bottom:4px"><PathText :path="g.path" /> — {{ g.roles }}</div>
-            <div v-if="row.links.length" class="section-title">共享链接</div>
-            <div v-for="(l, i) in row.links" :key="'l'+i" class="mono"
-                 style="margin-bottom:4px"><PathText :path="l.path" /> — {{ l.link_type }}/{{ l.link_scope }}</div>
-            <span v-if="row.links_owned" class="mono">创建过 {{ row.links_owned }} 条链接</span>
+    <el-card shadow="never" class="gov-card">
+      <template #header>
+        <div class="card-header-bar">
+          <span class="card-title">
+            <RiTeamLine class="card-title-icon" />
+            成员列表
+            <span class="dim" style="font-weight:500;font-size:13px">共 {{ filtered.length }} 名成员</span>
+          </span>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <el-input
+              v-model="keyword"
+              placeholder="搜索邮箱 / 姓名"
+              style="width:280px"
+              clearable
+            >
+              <template #prefix>
+                <RiSearchLine class="inline-icon" style="color:var(--text-tertiary)" />
+              </template>
+            </el-input>
+            <el-checkbox v-model="onlyException">只看有例外权限的成员</el-checkbox>
           </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="邮箱" min-width="220">
-        <template #default="{row}">{{ row.email || row.key }}</template>
-      </el-table-column>
-      <el-table-column prop="name" label="姓名" min-width="120" />
-      <el-table-column label="组" width="70">
-        <template #default="{row}">
-          <el-tag v-if="row.group_count - row.system_groups" size="small">{{ row.group_count - row.system_groups }}</el-tag>
-          <span v-else>0</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="直接授权" width="90">
-        <template #default="{row}">
-          <el-tag v-if="row.direct_grant_count" size="small" type="danger">{{ row.direct_grant_count }}</el-tag>
-          <span v-else>0</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="链接" width="70">
-        <template #default="{row}">
-          <el-tag v-if="row.link_count" size="small" type="warning">{{ row.link_count }}</el-tag>
-          <span v-else>0</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="110">
-        <template #default="{row}">
-          <el-button size="small" link type="primary"
-                     @click="router.push({ path: '/member', query: { email: row.email } })">查询详情 →</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <el-pagination style="margin-top:10px;justify-content:flex-end" layout="total, prev, pager, next, sizes"
-                   :total="filtered.length" v-model:current-page="page" v-model:page-size="pageSize"
-                   :page-sizes="[20, 50, 100, 200]" />
+        </div>
+      </template>
+
+      <el-table :data="paged" size="default" stripe v-loading="loading">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div style="padding:10px 24px;background:#f8fafc">
+              <div v-if="row.groups.length" class="expand-title">组成员关系</div>
+              <div v-if="row.groups.length" style="margin-bottom:8px">
+                <el-tag
+                  v-for="g in row.groups"
+                  :key="g.group_id"
+                  size="small"
+                  :type="isSystem(g.group_name) ? 'info' : 'warning'"
+                  style="margin:0 6px 6px 0"
+                >{{ g.group_name }}</el-tag>
+              </div>
+              <div v-if="row.direct_grants.length" class="expand-title">直接授权</div>
+              <div v-for="(g, i) in row.direct_grants" :key="'d'+i" class="mono" style="margin-bottom:4px">
+                <PathText :path="g.path" /> — {{ g.roles }}
+              </div>
+              <div v-if="row.links.length" class="expand-title">共享链接</div>
+              <div v-for="(l, i) in row.links" :key="'l'+i" class="mono" style="margin-bottom:4px">
+                <PathText :path="l.path" /> — {{ l.link_type }}/{{ l.link_scope }}
+              </div>
+              <div v-if="row.links_owned" class="dim" style="margin-top:6px;font-size:12px">
+                创建过 {{ row.links_owned }} 条链接
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="邮箱" min-width="230">
+          <template #default="{ row }">
+            <span style="font-weight:600;color:var(--text-primary)">{{ row.email || row.key }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="姓名" min-width="130" />
+        <el-table-column label="组" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.group_count - row.system_groups" size="small">
+              {{ row.group_count - row.system_groups }}
+            </el-tag>
+            <span v-else class="dim">0</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="直接授权" width="96" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.direct_grant_count" size="small" type="danger">{{ row.direct_grant_count }}</el-tag>
+            <span v-else class="dim">0</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="链接" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.link_count" size="small" type="warning">{{ row.link_count }}</el-tag>
+            <span v-else class="dim">0</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" align="right">
+          <template #default="{ row }">
+            <el-button
+              size="small"
+              link
+              type="primary"
+              @click="router.push({ path: '/member', query: { email: row.email } })"
+            >
+              查询详情
+              <RiArrowRightSLine class="inline-icon" />
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-empty v-if="!loading && !filtered.length" description="暂无匹配的成员记录" :image-size="56" />
+
+      <el-pagination
+        v-if="filtered.length > 0"
+        style="margin-top:16px;justify-content:flex-end"
+        layout="total, prev, pager, next, sizes"
+        :total="filtered.length"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[20, 50, 100, 200]"
+      />
+    </el-card>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { siteParam, onSiteChanged } from '@/siteState'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
 
-import { useRouter } from 'vue-router'
+import RiRefreshLine from '~icons/ri/refresh-line'
+import RiTeamLine from '~icons/ri/team-line'
+import RiSearchLine from '~icons/ri/search-line'
+import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
+
 const router = useRouter()
 
 const members = ref([])
@@ -108,9 +165,23 @@ async function load() {
     page.value = 1
   } finally { loading.value = false }
 }
-onMounted(load)
-watch(selectedSite, load)
 
-// 站点切换时重新加载
-onSiteChanged(() => { if (typeof load === 'function') load() })
+let unsubSite = null
+onMounted(() => {
+  unsubSite = onSiteChanged(load)
+  load()
+})
+onUnmounted(() => { unsubSite?.() })
 </script>
+
+<style scoped>
+.expand-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin: 8px 0 6px;
+}
+.expand-title:first-child {
+  margin-top: 0;
+}
+</style>

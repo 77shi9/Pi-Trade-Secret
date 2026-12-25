@@ -72,6 +72,10 @@ class _FakeGraphClient:
         self.calls.append(("POST", url, body))
         return {"value": [{"id": "NEW_PERM_99"}]}
 
+    def patch_json(self, url: str, body, **_kwargs):
+        self.calls.append(("PATCH", url, body))
+        return {"id": "LINK_DIRECT_1", "ok": True}
+
     def delete(self, url: str, **_kwargs):
         self.calls.append(("DELETE", url, None))
         return None
@@ -205,6 +209,76 @@ class NoteLinksApiTest(unittest.TestCase):
         self.assertEqual(
             audit_actions,
             ["grant_permission", "delete_role_assignment", "revoke_sharing_link"],
+        )
+
+    def test_batch_resolve_dedup_and_error(self) -> None:
+        link_a = f"https://{TEST_HOST}/:o:/r/sites/Eng/Shared%20Documents/Alpha?d=w1"
+        link_a_dup = f"https://{TEST_HOST}/sites/eng/Shared%20Documents/alpha"
+        link_b = f"https://{TEST_HOST}/:o:/r/sites/Eng/Shared%20Documents/Beta?d=w2"
+        bad = "not-a-valid-url"
+
+        resp = self.client.post(
+            "/api/note/resolve/batch",
+            json={"links": [link_a, "", link_a_dup, link_b, bad]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["total"], 4)
+        self.assertEqual(data["added"], 2)
+        self.assertEqual(data["skipped"], 1)
+        self.assertEqual(data["failed"], 1)
+
+        listed = self.client.get("/api/note/links").json()["links"]
+        self.assertEqual(len(listed), 2)
+
+    def test_remove_recipient_from_multi_person_link(self) -> None:
+        share_url = (
+            f"https://{TEST_HOST}/:o:/r/sites/Eng/Shared%20Documents/Engineering%20Notebook?d=w999"
+        )
+        saved = self.client.post("/api/note/resolve", json={"link": share_url}).json()
+        link_id = saved["link_id"]
+
+        # Cache Graph IDs via live read
+        self.client.get(f"/api/note/links/{link_id}/permissions?mode=live")
+
+        recipients = [
+            {"email": "carol@contoso.com", "name": "Carol"},
+            {"email": "dave@contoso.com", "name": "Dave"},
+        ]
+
+        # Reject removing the last remaining recipient
+        bad = self.client.post(
+            f"/api/note/links/{link_id}/permissions/remove-recipient",
+            json={
+                "sharing_link_id": "LINK_DIRECT_1",
+                "remove_email": "carol@contoso.com",
+                "current_recipients": [recipients[0]],
+                "link_type": "view",
+                "link_scope": "users",
+                "confirm": False,
+            },
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        # Confirmed removal keeps Dave and executes PATCH
+        ok = self.client.post(
+            f"/api/note/links/{link_id}/permissions/remove-recipient",
+            json={
+                "sharing_link_id": "LINK_DIRECT_1",
+                "remove_email": "carol@contoso.com",
+                "current_recipients": recipients,
+                "link_type": "view",
+                "link_scope": "users",
+                "confirm": True,
+            },
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["summary"]["ok"], 1)
+        patch_calls = [c for c in self.fake_client.calls if c[0] == "PATCH"]
+        self.assertEqual(len(patch_calls), 1)
+        self.assertEqual(
+            patch_calls[0][2]["recipients"],
+            [{"@odata.type": "microsoft.graph.sharingRecipient", "email": "dave@contoso.com"}],
         )
 
 
