@@ -35,12 +35,14 @@ python -m unittest discover -s tests
 
 ## 用户回复区
 
-（在这行下面写结果/粘贴命令输出；保存后执行：
- Build failed in 1m 15s
-error during build:
-[unplugin-icons] Could not load ~icons/ri/git-compare-line (imported by src/views/governance/Snapshots.vue): Icon `ri/git-compare-line` not found
-    at generateComponent (file:///C:/Python_Projects/Pi/Pi-Trade-Secret/web/node_modules/unplugin-icons/dist/src-DdazVYGe.js:271:18)
-    at async Object.load (file:///C:/Python_Projects/Pi/Pi-Trade-Secret/web/node_modules/unplugin-icons/dist/src-DdazVYGe.js:358:17)
-    at async PluginDriver.hookFirstAndGetPlugin (file:///C:/Python_Projects/Pi/Pi-Trade-Secret/web/node_modules/rollup/dist/es/shared/node-entry.js:24533:28)
-    at async file:///C:/Python_Projects/Pi/Pi-Trade-Secret/web/node_modules/rollup/dist/es/shared/node-entry.js:23507:33
-    at async Queue.work (file:///C:/Python_Projects/Pi/Pi-Trade-Secret/web/node_modules/rollup/dist/es/shared/node-entry.js:24761:32)
+（(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m server                        
+Traceback (most recent call last):
+  File "<frozen runpy>", line 189, in _run_module_as_main
+  File "<frozen runpy>", line 148, in _get_module_details
+  File "<frozen runpy>", line 112, in _get_module_details
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\__init__.py", line 13, in <module>
+    from server.app import create_app
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 20, in <module>
+    from store.schema import init_schema, open_db
+ImportError: cannot import name 'open_db' from 'store.schema' (C:\Python_Projects\Pi\Pi-Trade-Secret\store\schema.py)
+报错，上面是错误回复
