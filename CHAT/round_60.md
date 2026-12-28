@@ -35,14 +35,19 @@ python -m unittest discover -s tests
 
 ## 用户回复区
 
-（(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m server                        
+
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret\web> cd C:\Python_Projects\Pi\Pi-Trade-Secret
+(ts-governance) PS C:\Python_Projects\Pi\Pi-Trade-Secret> python -m server                        
 Traceback (most recent call last):
   File "<frozen runpy>", line 189, in _run_module_as_main
   File "<frozen runpy>", line 148, in _get_module_details
   File "<frozen runpy>", line 112, in _get_module_details
   File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\__init__.py", line 13, in <module>
     from server.app import create_app
-  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 20, in <module>
-    from store.schema import init_schema, open_db
-ImportError: cannot import name 'open_db' from 'store.schema' (C:\Python_Projects\Pi\Pi-Trade-Secret\store\schema.py)
-报错，上面是错误回复
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 61, in <module>
+    app = create_app()
+          ^^^^^^^^^^^^
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\server\app.py", line 37, in create_app
+    app.state.registry = ScanRegistry(db)
+                         ^^^^^^^^^^^^^^^^
+TypeError: ScanRegistry.__init__() takes 1 positional argument but 2 were given
