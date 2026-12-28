@@ -7,12 +7,13 @@ Routes are split by domain under ``server/routers/``:
   - ``remediate``: plan / apply / undo / audit log
 
 Run locally with:
-    python -m server --db output/governance.db --port 8000
+    python -m server --db data/governance.sqlite3 --port 8000
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -23,7 +24,13 @@ from .routers import compliance, onenote, remediate, scan
 from .state import ScanRegistry
 
 
-def create_app(db_path: Path | str = "output/governance.db") -> FastAPI:
+def create_app(
+    db_path: Path | str = "output/governance.db",
+    default_site_url: str | None = None,
+    *,
+    scan_client: Any = None,
+    apply_client: Any = None,
+) -> FastAPI:
     db = str(db_path)
     # Run schema init / migration once at startup instead of on every request
     conn = connect(db)
@@ -34,7 +41,10 @@ def create_app(db_path: Path | str = "output/governance.db") -> FastAPI:
 
     app = FastAPI(title="SharePoint Permission Governance", version="0.1.0")
     app.state.db_path = db
-    app.state.registry = ScanRegistry(db)
+    app.state.default_site_url = default_site_url
+    app.state.scan_client = scan_client
+    app.state.apply_client = apply_client
+    app.state.registry = ScanRegistry()
 
     app.include_router(scan.router)
     app.include_router(compliance.router)
@@ -56,6 +66,3 @@ def create_app(db_path: Path | str = "output/governance.db") -> FastAPI:
             return FileResponse(index_file)
 
     return app
-
-
-app = create_app()
