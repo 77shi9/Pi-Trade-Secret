@@ -17,16 +17,16 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from store.schema import init_schema, open_db
+from store.schema import connect, init_schema
 
 from .routers import compliance, onenote, remediate, scan
 from .state import ScanRegistry
 
 
-def create_app(db_path: Path | str = Path("output/governance.db")) -> FastAPI:
-    db = Path(db_path)
+def create_app(db_path: Path | str = "output/governance.db") -> FastAPI:
+    db = str(db_path)
     # Run schema init / migration once at startup instead of on every request
-    conn = open_db(db)
+    conn = connect(db)
     try:
         init_schema(conn)
     finally:
