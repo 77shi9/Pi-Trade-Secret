@@ -226,5 +226,144 @@ class ServerApiTest(unittest.TestCase):
         self.app.state.scan_client = FakeClient()
 
 
+class EmptyDatabaseAndRouterRegressionTest(unittest.TestCase):
+    """API integration tests for empty-DB onboarding, split routers, and OneNote routes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = str(Path(self.tmp.name) / "empty.sqlite3")
+        self.app = create_app(self.db_path, scan_client=FakeClient(), apply_client=FakeApplyClient())
+        self.client = TestClient(self.app)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_empty_db_onboarding_endpoints(self):
+        # /api/overview must satisfy Dashboard.vue isEmptyDb invariants
+        r = self.client.get("/api/overview")
+        self.assertEqual(r.status_code, 200)
+        ov = r.json()
+        self.assertIsNone(ov["last_run"])
+        self.assertEqual(ov["tables"]["objects"], 0)
+        self.assertFalse(ov["scan_running"])
+
+        # /api/scans
+        r = self.client.get("/api/scans")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["scans"], [])
+
+        # /api/timeline
+        r = self.client.get("/api/timeline")
+        self.assertEqual(r.status_code, 200)
+        tl = r.json()
+        self.assertEqual(tl["runs"], [])
+        self.assertEqual(tl["removals"], [])
+        self.assertEqual(tl["snapshots"], [])
+
+        # /api/compliance/summary
+        r = self.client.get("/api/compliance/summary")
+        self.assertEqual(r.status_code, 200)
+        cs = r.json()
+        self.assertIn("by_severity", cs)
+        self.assertEqual(cs["by_severity"].get("critical", 0), 0)
+        self.assertEqual(cs["by_severity"].get("high", 0), 0)
+
+    def test_split_routers_reachability_and_error_codes(self):
+        # scan router: 400 without site_url on empty DB, 404 unknown scan/snapshot, 400 diff
+        self.assertEqual(self.client.post("/api/scan", json={}).status_code, 400)
+        self.assertEqual(self.client.get("/api/scans/nonexistent-run").status_code, 404)
+        self.assertEqual(self.client.get("/api/snapshots/999999").status_code, 404)
+        self.assertEqual(self.client.get("/api/snapshots/diff").status_code, 400)
+
+        # compliance router: 200 empty zones, 404 missing zone
+        r = self.client.get("/api/zones")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["zones"], [])
+        self.assertEqual(self.client.delete("/api/zones/999999").status_code, 404)
+
+        # remediate router: 200 empty audit & undo operations
+        self.assertEqual(self.client.get("/api/audit").status_code, 200)
+        self.assertEqual(self.client.get("/api/undo/operations").status_code, 200)
+
+        # unknown /api/* must return 404 JSON rather than SPA index.html
+        r = self.client.get("/api/does-not-exist")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.json().get("detail"), "Not Found")
+
+    def test_onenote_batch_import_and_remove_recipient_routes(self):
+        scheme = "https"
+        host = "example.sharepoint.com"
+        link1 = f"{scheme}://{host}/sites/TS/Shared%20Documents/NotebookA"
+        link2 = f"{scheme}://{host}/sites/TS/Shared%20Documents/NotebookB"
+
+        # Batch import: 2 valid + 1 duplicate + 1 invalid
+        r = self.client.post("/api/note/resolve/batch", json={
+            "links": [link1, link2, link1, "not-a-valid-url"],
+        })
+        self.assertEqual(r.status_code, 200)
+        res = r.json()
+        self.assertEqual(res["added"], 2)
+        self.assertEqual(res["skipped"], 1)
+        self.assertEqual(res["failed"], 1)
+
+        # Listing & 404 checks
+        listed = self.client.get("/api/note/links").json()["links"]
+        self.assertEqual(len(listed), 2)
+        link_id = listed[0]["link_id"]
+        self.assertEqual(self.client.get("/api/note/links/999999").status_code, 404)
+        self.assertEqual(self.client.delete("/api/note/links/999999").status_code, 404)
+
+        # Invalid mode -> 400
+        self.assertEqual(
+            self.client.get(f"/api/note/links/{link_id}/permissions?mode=bogus").status_code,
+            400,
+        )
+
+        # Remove single recipient from multi-user link: 404 on unknown link, 400 on invalid recipient
+        r_missing = self.client.post("/api/note/links/999999/permissions/remove-recipient", json={
+            "sharing_link_id": "L1",
+            "remove_email": "alice@example.com",
+            "current_recipients": [
+                {"email": "alice@example.com"},
+                {"email": "bob@example.com"},
+            ],
+            "confirm": False,
+        })
+        self.assertEqual(r_missing.status_code, 404)
+
+        r_bad = self.client.post(f"/api/note/links/{link_id}/permissions/remove-recipient", json={
+            "sharing_link_id": "L1",
+            "remove_email": "charlie@example.com",
+            "current_recipients": [
+                {"email": "alice@example.com"},
+                {"email": "bob@example.com"},
+            ],
+            "confirm": False,
+        })
+        self.assertEqual(r_bad.status_code, 400)
+
+    def test_scan_registry_bounded_history(self):
+        from server.state import ScanRegistry
+
+        reg = ScanRegistry(max_jobs=3)
+        jobs = []
+        for idx in range(5):
+            job = reg.start(f"site-{idx}")
+            jobs.append(job)
+            if idx < 4:
+                job.finish("success", {"idx": idx})
+
+        with self.assertRaises(RuntimeError):
+            reg.start("site-concurrent")
+
+        remaining_ids = {j["run_id"] for j in reg.list_jobs()}
+        self.assertEqual(len(remaining_ids), 3)
+        self.assertNotIn(jobs[0].run_id, remaining_ids)
+        self.assertNotIn(jobs[1].run_id, remaining_ids)
+        self.assertIn(jobs[2].run_id, remaining_ids)
+        self.assertIn(jobs[3].run_id, remaining_ids)
+        self.assertIn(jobs[4].run_id, remaining_ids)
+
+
 if __name__ == "__main__":
     unittest.main()

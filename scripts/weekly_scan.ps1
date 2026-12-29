@@ -1,13 +1,15 @@
 # weekly_scan.ps1 — s3scope weekly governance scan job
 # Called by the Windows scheduled task (see install_schedule.ps1).
-# Runs: full scan -> snapshot (append-only) -> prune old snapshots -> compliance check -> optional notify.
+# Runs: online SQLite backup -> full scan -> snapshot (append-only) -> prune old snapshots -> compliance check -> optional notify.
 # Logs to output\weekly\<timestamp>.log and keeps the newest 26 logs.
 
 param(
     [string]$SiteUrl = $env:S3SCOPE_SITE_URL,
     [string]$RepoDir = (Split-Path -Parent $PSScriptRoot),
     [string]$Python  = $(if ($env:S3SCOPE_PYTHON) { $env:S3SCOPE_PYTHON } else { "python" }),
-    [int]$KeepSnapshots = 26
+    [string]$DbPath  = $(if ($env:S3SCOPE_DB_PATH) { $env:S3SCOPE_DB_PATH } else { "" }),
+    [int]$KeepSnapshots = 26,
+    [int]$KeepBackups = 8
 )
 
 $ErrorActionPreference = "Continue"
@@ -15,6 +17,10 @@ $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $logDir = Join-Path $RepoDir "output\weekly"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir "weekly_$stamp.log"
+
+if ([string]::IsNullOrWhiteSpace($DbPath)) {
+    $DbPath = Join-Path $RepoDir "data\governance.sqlite3"
+}
 
 function Log([string]$msg) {
     $line = "{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $msg
@@ -26,12 +32,35 @@ Set-Location $RepoDir
 Log "=== s3scope weekly scan start ==="
 Log "repo: $RepoDir"
 Log "python: $Python"
+Log "db: $DbPath"
 
 if ([string]::IsNullOrWhiteSpace($SiteUrl)) {
     Log "ERROR: SiteUrl is empty. Pass -SiteUrl or set S3SCOPE_SITE_URL environment variable."
     exit 2
 }
 Log "site: $SiteUrl"
+
+# 0. WAL-safe SQLite online backup before mutating the baseline DB
+if (Test-Path $DbPath) {
+    $backupDir = Join-Path $RepoDir "backups"
+    New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+    $backupFile = Join-Path $backupDir "governance_$stamp.sqlite3"
+    $pyBackup = "import sqlite3, sys; src=sqlite3.connect(sys.argv[1]); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); dst.close(); src.close()"
+    & $Python -c $pyBackup $DbPath $backupFile *>> $logFile
+    if ($LASTEXITCODE -eq 0) {
+        Log "online backup OK: $backupFile"
+        $oldBackups = Get-ChildItem $backupDir -Filter "governance_*.sqlite3" |
+            Sort-Object LastWriteTime -Descending
+        if ($oldBackups.Count -gt $KeepBackups) {
+            $oldBackups | Select-Object -Skip $KeepBackups | Remove-Item -Force
+            Log ("removed {0} old DB backups" -f ($oldBackups.Count - $KeepBackups))
+        }
+    } else {
+        Log "WARNING: online backup failed (exit $LASTEXITCODE); continuing with scan."
+    }
+} else {
+    Log "online backup skipped (DB does not exist yet: $DbPath)"
+}
 
 # 1. full scan (authoritative baseline; auto-prunes stale rows on success)
 & $Python (Join-Path $RepoDir "cli.py") scan $SiteUrl *>> $logFile

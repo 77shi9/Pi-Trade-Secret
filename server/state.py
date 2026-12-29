@@ -118,8 +118,9 @@ class ServerProgressReporter(ProgressReporter):
 class ScanRegistry:
     """In-memory registry of scan jobs (single-process server)."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_jobs: int = 20) -> None:
         self._jobs: dict[str, ScanJob] = {}
+        self._max_jobs = max(1, int(max_jobs))
         self._lock = threading.Lock()
         self._current: ScanJob | None = None
 
@@ -132,7 +133,21 @@ class ScanRegistry:
             job = ScanJob(run_id, site_url)
             self._jobs[run_id] = job
             self._current = job
+            self._prune_locked()
             return job
+
+    def _prune_locked(self) -> None:
+        """Keep at most _max_jobs entries in memory, never evicting the active job."""
+        if len(self._jobs) <= self._max_jobs:
+            return
+        active_id = self._current.run_id if self._current is not None else None
+        evictable = [
+            rid for rid in self._jobs
+            if rid != active_id and self._jobs[rid].status != "running"
+        ]
+        overflow = len(self._jobs) - self._max_jobs
+        for rid in evictable[:overflow]:
+            self._jobs.pop(rid, None)
 
     def get(self, run_id: str) -> ScanJob | None:
         with self._lock:

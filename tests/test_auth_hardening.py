@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -42,10 +43,13 @@ class AuthHardeningTest(unittest.TestCase):
         self.assertFalse(self.cache_path.exists())
 
         # Re-create corrupt cache and verify TokenSession._application() also recovers
+        # Mock PublicClientApplication so offline test runs don't hit login.microsoftonline.com
         self.cache_path.write_text("not json at all", encoding="utf-8")
         session = TokenSession(cache_path=self.cache_path)
-        app = session._application()
+        with patch("core.auth.msal.PublicClientApplication", return_value=object()) as mock_pca:
+            app = session._application()
         self.assertIsNotNone(app)
+        self.assertTrue(mock_pca.called)
         self.assertFalse(self.cache_path.exists())
 
     def test_clear_auth_cache(self) -> None:

@@ -23,7 +23,7 @@
           <RiAddLine class="btn-icon" />
           解析并保存
         </el-button>
-        <el-button @click="openBatchDialog">
+        <el-button @click="batchDialog = true">
           <RiFileList2Line class="btn-icon" />
           批量导入
         </el-button>
@@ -208,211 +208,18 @@
       </template>
     </el-drawer>
 
-    <!-- 权限管理抽屉 -->
-    <el-drawer v-model="permDrawer" :title="`权限管理 — ${permLink?.object_name || permLink?.server_relative_path || ''}`" size="820px">
-      <div v-if="permLink" v-loading="loadingPerms">
-        <div class="perm-header-box">
-          <div style="min-width:0;flex:1">
-            <div style="font-weight:700;font-size:15px;color:var(--text-primary)">
-              {{ permLink.object_name || permLink.library }}
-            </div>
-            <div class="mono dim" style="margin-top:3px;word-break:break-all">
-              {{ permLink.server_relative_path }}
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <el-tag
-              v-if="permData"
-              size="small"
-              :type="permData.source === 'live' ? 'success' : permData.source === 'baseline' ? 'primary' : 'warning'"
-            >
-              {{ permData.source === 'live' ? '实时 SharePoint/Graph' : permData.source === 'baseline' ? '本地扫描基线' : '底账未收录' }}
-            </el-tag>
-            <el-button size="small" @click="fetchPermissions('baseline')">基线读取</el-button>
-            <el-button size="small" type="primary" @click="fetchPermissions('live')">
-              <RiRadarLine class="btn-icon" />
-              实时读取（SharePoint）
-            </el-button>
-          </div>
-        </div>
+    <!-- 权限管理抽屉（独立子组件） -->
+    <LinkAccessDialog
+      v-model="permDrawer"
+      :link="permLink"
+      @link-updated="onLinkUpdated"
+    />
 
-        <el-alert
-          v-if="permData?.note"
-          :type="permData.source === 'not_in_baseline' ? 'warning' : 'info'"
-          :closable="false"
-          style="margin-bottom:14px"
-          :title="permData.note"
-        />
-
-        <!-- 新增授权栏 -->
-        <div class="grant-box">
-          <div style="font-weight:600;font-size:13px;color:var(--gov-primary);margin-bottom:8px">
-            添加成员权限（通过 Microsoft Graph Invite 写入并记录审计）
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <el-input
-              v-model="grantEmail"
-              placeholder="输入用户邮箱"
-              style="flex:1;min-width:240px"
-              clearable
-            />
-            <el-select v-model="grantRole" style="width:128px">
-              <el-option label="只读 (read)" value="read" />
-              <el-option label="可编辑 (write)" value="write" />
-            </el-select>
-            <el-button :loading="granting" @click="submitGrant(false)">预览</el-button>
-            <el-button type="primary" :loading="granting" @click="confirmGrant">
-              <RiUserAddLine class="btn-icon" />
-              确认授权
-            </el-button>
-          </div>
-        </div>
-
-        <!-- 权限清单 -->
-        <div class="section-title">主体授权（{{ permData?.grants?.length || 0 }}）</div>
-        <el-table
-          ref="permGrantTable"
-          :data="permData?.grants || []"
-          size="small"
-          border
-          @selection-change="s => selPermGrants = s"
-        >
-          <el-table-column type="selection" width="42" :selectable="row => row.removable" />
-          <el-table-column label="主体" min-width="200">
-            <template #default="{ row }">
-              <div style="font-weight:600">{{ row.principal_name }}</div>
-              <div v-if="row.principal_email && row.principal_email !== row.principal_name" class="dim">
-                {{ row.principal_email }}
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="类型" width="90" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.principal_type === 'user' ? 'primary' : 'info'">
-                {{ { user: '成员', spgroup: '站点组', m365group: 'M365组' }[row.principal_type] || row.principal_type }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="roles" label="角色" width="120" />
-          <el-table-column label="来源" width="110" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.inherited ? 'info' : 'warning'">
-                {{ row.inherited ? '继承自上级' : '直接授权' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <!-- 共享链接 -->
-        <div class="section-title">共享链接（{{ permData?.links?.length || 0 }}）</div>
-        <el-table
-          ref="permLinkTable"
-          :data="permData?.links || []"
-          size="small"
-          border
-          @selection-change="s => selPermLinks = s"
-        >
-          <el-table-column type="selection" width="42" :selectable="row => row.removable" />
-          <el-table-column label="类型 / 范围" width="150">
-            <template #default="{ row }">
-              {{ row.link_type || '—' }} /
-              {{ { anonymous: '任何人', organization: '全组织', users: '指定人' }[row.link_scope] || row.link_scope }}
-            </template>
-          </el-table-column>
-          <el-table-column label="收件人 / 创建者" min-width="230">
-            <template #default="{ row }">
-              <div v-if="row.recipients?.length" class="recipient-tags">
-                <el-tag
-                  v-for="(rec, idx) in row.recipients"
-                  :key="(rec.email || rec.name || idx)"
-                  size="small"
-                  :closable="Boolean(!row.inherited && row.removable && row.recipients.length > 1 && rec.email)"
-                  :type="row.inherited ? 'info' : 'primary'"
-                  @close="confirmRemoveRecipient(row, rec)"
-                >
-                  {{ rec.email || rec.name }}
-                </el-tag>
-              </div>
-              <div v-else class="dim">{{ row.owner_email || row.owner_name || '无指定收件人' }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="来源" width="96" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.inherited ? 'info' : 'warning'">
-                {{ row.inherited ? '继承' : '直接' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="链接" width="84" align="center">
-            <template #default="{ row }">
-              <el-button v-if="row.web_url" size="small" text type="primary" @click="copy(row.web_url)">
-                复制
-              </el-button>
-              <span v-else class="dim">—</span>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <!-- 抽屉底部撤销操作栏 -->
-        <div v-if="selectedRevokeCount > 0" class="sticky-action-bar" style="margin-top:16px">
-          <div class="sticky-action-info">
-            <span class="sticky-count-pill">{{ selectedRevokeCount }}</span>
-            <span>已勾选 {{ selectedRevokeCount }} 项直接权限 / 共享链接</span>
-          </div>
-          <div class="sticky-action-btns">
-            <el-button size="small" plain @click="clearPermSelection">清空</el-button>
-            <el-button size="small" :loading="revoking" @click="submitRevoke(false)">仅预览 (dry-run)</el-button>
-            <el-button size="small" type="danger" :loading="revoking" @click="confirmRevoke">
-              <RiDeleteBin6Line class="btn-icon" />
-              撤销所选（{{ selectedRevokeCount }}）
-            </el-button>
-          </div>
-        </div>
-      </div>
-    </el-drawer>
-
-    <!-- 批量导入弹窗 -->
-    <el-dialog v-model="batchDialog" title="批量导入 OneNote / SharePoint 链接" width="640px">
-      <div class="dim" style="font-size:12px;margin-bottom:8px">
-        每行粘贴一条链接，系统会自动忽略空行；若目标地址已存在，将保留原记录不覆盖。
-      </div>
-      <el-input
-        v-model="batchText"
-        type="textarea"
-        :rows="7"
-        placeholder="每行一条分享链接或直接存储地址"
-      />
-      <div v-if="batchResult" class="batch-result-box">
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-          <el-tag size="small" type="info">总计 {{ batchResult.total }}</el-tag>
-          <el-tag size="small" type="success">新增 {{ batchResult.added }}</el-tag>
-          <el-tag size="small" type="warning">重复跳过 {{ batchResult.skipped }}</el-tag>
-          <el-tag size="small" type="danger">失败 {{ batchResult.failed }}</el-tag>
-        </div>
-        <div class="batch-result-list">
-          <div v-for="(item, idx) in batchResult.results" :key="idx" class="batch-result-row">
-            <el-tag
-              size="small"
-              :type="item.status === 'added' ? 'success' : item.status === 'skipped' ? 'warning' : 'danger'"
-            >
-              {{ { added: '新增', skipped: '跳过', failed: '失败' }[item.status] || item.status }}
-            </el-tag>
-            <span class="mono" style="font-size:12px;word-break:break-all;flex:1">
-              {{ item.link?.server_relative_path || item.raw_link }}
-            </span>
-            <span v-if="item.error" class="dim" style="font-size:12px;color:var(--el-color-danger)">
-              {{ item.error }}
-            </span>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="batchDialog = false">关闭</el-button>
-        <el-button type="primary" :loading="batchImporting" @click="submitBatchImport">
-          开始导入
-        </el-button>
-      </template>
-    </el-dialog>
+    <!-- 批量导入弹窗（独立子组件） -->
+    <BatchImportDialog
+      v-model="batchDialog"
+      @imported="loadLinks"
+    />
   </div>
 </template>
 
@@ -422,6 +229,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
+import BatchImportDialog from '@/components/governance/BatchImportDialog.vue'
+import LinkAccessDialog from '@/components/governance/LinkAccessDialog.vue'
 
 import RiLink from '~icons/ri/link'
 import RiAddLine from '~icons/ri/add-line'
@@ -431,8 +240,6 @@ import RiRefreshLine from '~icons/ri/refresh-line'
 import RiEyeLine from '~icons/ri/eye-line'
 import RiShieldKeyholeLine from '~icons/ri/shield-keyhole-line'
 import RiDeleteBin6Line from '~icons/ri/delete-bin-6-line'
-import RiRadarLine from '~icons/ri/radar-line'
-import RiUserAddLine from '~icons/ri/user-add-line'
 import RiFileList2Line from '~icons/ri/file-list-2-line'
 
 const linkInput = ref('')
@@ -441,10 +248,6 @@ const error = ref('')
 const lastNotice = ref(null)
 
 const batchDialog = ref(false)
-const batchText = ref('')
-const batchImporting = ref(false)
-const batchResult = ref(null)
-
 const savedLinks = ref([])
 const loadingList = ref(false)
 const searchKeyword = ref('')
@@ -454,17 +257,6 @@ const detailRow = ref(null)
 
 const permDrawer = ref(false)
 const permLink = ref(null)
-const permData = ref(null)
-const loadingPerms = ref(false)
-const permGrantTable = ref(null)
-const permLinkTable = ref(null)
-const selPermGrants = ref([])
-const selPermLinks = ref([])
-
-const grantEmail = ref('')
-const grantRole = ref('read')
-const granting = ref(false)
-const revoking = ref(false)
 
 const filteredLinks = computed(() => {
   const q = searchKeyword.value.trim().toLowerCase()
@@ -476,10 +268,6 @@ const filteredLinks = computed(() => {
     (item.server_relative_path || '').toLowerCase().includes(q)
   )
 })
-
-const selectedRevokeCount = computed(() =>
-  selPermGrants.value.length + selPermLinks.value.length
-)
 
 async function loadLinks() {
   loadingList.value = true
@@ -533,6 +321,18 @@ function openDetail(row) {
   detailDrawer.value = true
 }
 
+function openPermissions(row) {
+  permLink.value = row
+  permDrawer.value = true
+}
+
+function onLinkUpdated(updated) {
+  if (!updated) return
+  permLink.value = updated
+  const idx = savedLinks.value.findIndex(item => item.link_id === updated.link_id)
+  if (idx >= 0) savedLinks.value[idx] = { ...savedLinks.value[idx], ...updated }
+}
+
 async function confirmDelete(row) {
   try {
     await ElMessageBox.confirm(
@@ -552,142 +352,6 @@ async function confirmDelete(row) {
   }
 }
 
-async function openPermissions(row) {
-  permLink.value = row
-  permData.value = null
-  selPermGrants.value = []
-  selPermLinks.value = []
-  grantEmail.value = ''
-  grantRole.value = 'read'
-  permDrawer.value = true
-  await fetchPermissions('auto')
-}
-
-async function fetchPermissions(mode) {
-  if (!permLink.value) return
-  loadingPerms.value = true
-  clearPermSelection()
-  try {
-    const res = await api(`/api/note/links/${permLink.value.link_id}/permissions?mode=${mode}`)
-    permData.value = res
-    if (res.link) permLink.value = res.link
-  } catch (e) {
-    ElMessage.error(`读取权限失败：${e}`)
-  } finally {
-    loadingPerms.value = false
-  }
-}
-
-function clearPermSelection() {
-  permGrantTable.value?.clearSelection()
-  permLinkTable.value?.clearSelection()
-  selPermGrants.value = []
-  selPermLinks.value = []
-}
-
-async function submitGrant(confirm) {
-  const email = grantEmail.value.trim()
-  if (!email || !email.includes('@')) {
-    ElMessage.warning('请输入有效的用户邮箱')
-    return
-  }
-  granting.value = true
-  try {
-    const res = await api(`/api/note/links/${permLink.value.link_id}/permissions/grant`, {
-      method: 'POST',
-      body: JSON.stringify({ email, roles: grantRole.value, confirm }),
-    })
-    if (!confirm) {
-      ElMessage.info(`预览完成：将为 ${email} 授予 ${grantRole.value} 权限（未实际写入）`)
-    } else {
-      const s = res.summary
-      if (s.failed > 0) {
-        ElMessage.error(`授权失败：${s.failed_details?.[0]?.error || '请查看审计日志'}`)
-      } else {
-        ElMessage.success(`已为 ${email} 授予 ${grantRole.value} 权限并写入审计日志`)
-        grantEmail.value = ''
-        await fetchPermissions('live')
-      }
-    }
-  } catch (e) {
-    ElMessage.error(`授权失败：${e}`)
-  } finally {
-    granting.value = false
-  }
-}
-
-async function confirmGrant() {
-  const email = grantEmail.value.trim()
-  if (!email || !email.includes('@')) {
-    ElMessage.warning('请输入有效的用户邮箱')
-    return
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定为 ${email} 授予「${permLink.value?.object_name || permLink.value?.server_relative_path}」的 ${grantRole.value} 权限？操作将写入审计日志。`,
-      '授权确认',
-      { type: 'warning', confirmButtonText: '确认授权', cancelButtonText: '取消' }
-    )
-  } catch { return }
-  await submitGrant(true)
-}
-
-function buildSelectedRevokeItems() {
-  return [
-    ...selPermGrants.value.map(g => ({
-      kind: 'grant',
-      permission_id: g.permission_id,
-      principal_key: g.principal_key,
-      principal_email: g.principal_email,
-      roles: g.roles,
-    })),
-    ...selPermLinks.value.map(l => ({
-      kind: 'link',
-      link_id: l.link_id,
-      permission_id: l.link_id,
-      link_scope: l.link_scope,
-      link_type: l.link_type,
-    })),
-  ]
-}
-
-async function submitRevoke(confirm) {
-  const items = buildSelectedRevokeItems()
-  if (!items.length) return
-  revoking.value = true
-  try {
-    const res = await api(`/api/note/links/${permLink.value.link_id}/permissions/revoke`, {
-      method: 'POST',
-      body: JSON.stringify({ items, confirm }),
-    })
-    const s = res.summary
-    if (!confirm) {
-      ElMessage.info(`预览完成：将撤销 ${items.length} 项权限/链接（未实际写入）`)
-    } else {
-      ElMessage.success(`撤销完成：成功 ${s.ok} / 失败 ${s.failed} —— 已写入审计日志`)
-      clearPermSelection()
-      await fetchPermissions('live')
-    }
-  } catch (e) {
-    ElMessage.error(`撤销失败：${e}`)
-  } finally {
-    revoking.value = false
-  }
-}
-
-async function confirmRevoke() {
-  const count = selectedRevokeCount.value
-  if (!count) return
-  try {
-    await ElMessageBox.confirm(
-      `确定撤销「${permLink.value?.object_name || permLink.value?.server_relative_path}」上选中的 ${count} 项直接权限/共享链接？操作将写入审计日志。`,
-      '撤销确认',
-      { type: 'warning', confirmButtonText: '确认撤销', cancelButtonText: '取消' }
-    )
-  } catch { return }
-  await submitRevoke(true)
-}
-
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text)
@@ -695,100 +359,10 @@ async function copy(text) {
   } catch { ElMessage.error('复制失败') }
 }
 
-function openBatchDialog() {
-  batchResult.value = null
-  batchDialog.value = true
-}
-
-async function submitBatchImport() {
-  const lines = batchText.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-  if (!lines.length) {
-    ElMessage.warning('请至少粘贴一条链接')
-    return
-  }
-  batchImporting.value = true
-  try {
-    const res = await api('/api/note/resolve/batch', {
-      method: 'POST',
-      body: JSON.stringify({ links: lines }),
-    })
-    batchResult.value = res
-    ElMessage.success(`批量导入完成：新增 ${res.added}，跳过 ${res.skipped}，失败 ${res.failed}`)
-    if (res.added > 0) {
-      await loadLinks()
-    }
-  } catch (e) {
-    ElMessage.error(`批量导入失败：${e}`)
-  } finally {
-    batchImporting.value = false
-  }
-}
-
-async function confirmRemoveRecipient(linkRow, rec) {
-  const email = (rec?.email || '').trim()
-  if (!email || !permLink.value) return
-  try {
-    await ElMessageBox.confirm(
-      `确定从该共享链接中移出 ${email}？移出后其余 ${(linkRow.recipients || []).length - 1} 人仍可访问，操作将写入审计日志。`,
-      '移出单人确认',
-      { type: 'warning', confirmButtonText: '确认移出', cancelButtonText: '取消' }
-    )
-  } catch { return }
-  revoking.value = true
-  try {
-    const res = await api(`/api/note/links/${permLink.value.link_id}/permissions/remove-recipient`, {
-      method: 'POST',
-      body: JSON.stringify({
-        sharing_link_id: linkRow.link_id,
-        remove_email: email,
-        current_recipients: linkRow.recipients || [],
-        link_type: linkRow.link_type,
-        link_scope: linkRow.link_scope,
-        confirm: true,
-      }),
-    })
-    const s = res.summary
-    if (s.failed > 0) {
-      ElMessage.error(`移出失败：${s.failed_details?.[0]?.error || '请查看审计日志'}`)
-    } else {
-      ElMessage.success(`已从共享链接中移出 ${email} 并写入审计日志`)
-      await fetchPermissions('live')
-    }
-  } catch (e) {
-    ElMessage.error(`移出失败：${e}`)
-  } finally {
-    revoking.value = false
-  }
-}
-
-onMounted(() => { loadLinks() })
+onMounted(loadLinks)
 </script>
 
 <style scoped>
-.recipient-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.batch-result-box {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
-}
-.batch-result-list {
-  max-height: 220px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.batch-result-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .parse-bar {
   display: flex;
   gap: 10px;
@@ -796,60 +370,32 @@ onMounted(() => { loadLinks() })
   flex-wrap: wrap;
 }
 .count-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: #eef3f8;
-  color: var(--gov-primary);
   font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: var(--text-secondary);
+  margin-left: 4px;
 }
 .detail-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border-muted);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .detail-row.highlight {
-  background: #f0fdfa;
-  padding: 12px;
+  background: #f0f9ff;
+  margin: 0 -12px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
-  border-bottom: none;
-  margin: 6px 0;
 }
 .detail-label {
   font-size: 12px;
   color: var(--text-tertiary);
-  font-weight: 600;
+  margin-bottom: 4px;
 }
 .detail-value {
-  word-break: break-all;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-primary);
-}
-.perm-header-box {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-page);
-  border: 1px solid var(--border-subtle);
-  margin-bottom: 14px;
-}
-.grant-box {
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: #f8fafc;
-  border: 1px solid var(--border-subtle);
-  margin-bottom: 16px;
+  word-break: break-all;
 }
 </style>

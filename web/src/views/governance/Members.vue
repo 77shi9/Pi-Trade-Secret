@@ -116,8 +116,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { siteParam, onSiteChanged } from '@/siteState'
 import { api } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
@@ -128,15 +129,26 @@ import RiTeamLine from '~icons/ri/team-line'
 import RiSearchLine from '~icons/ri/search-line'
 import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
 
+const route = useRoute()
 const router = useRouter()
 
 const members = ref([])
-const keyword = ref('')
-const onlyException = ref(false)
+const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const onlyException = ref(route.query.exc === '1' || route.query.exc === 'true')
 const loading = ref(false)
 const page = ref(1)
 const pageSize = ref(50)
 const isSystem = (name) => name.startsWith('Limited Access') || name.startsWith('SharingLinks.')
+
+watch([keyword, onlyException], ([q, exc]) => {
+  page.value = 1
+  const nextQuery = { ...route.query }
+  if (q && q.trim()) nextQuery.q = q.trim()
+  else delete nextQuery.q
+  if (exc) nextQuery.exc = '1'
+  else delete nextQuery.exc
+  router.replace({ query: nextQuery }).catch(() => {})
+})
 
 const filtered = computed(() => {
   const tokens = keyword.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -163,6 +175,8 @@ async function load() {
     const data = await api(`/api/members${q.toString() ? '?' + q : ''}`)
     members.value = data.members
     page.value = 1
+  } catch (e) {
+    ElMessage.error(String(e))
   } finally { loading.value = false }
 }
 

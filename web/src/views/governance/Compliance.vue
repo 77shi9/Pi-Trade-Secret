@@ -87,7 +87,7 @@
         </div>
       </template>
 
-      <el-table :data="zones" size="default" stripe>
+      <el-table :data="zones" v-loading="loadingZones" size="default" stripe>
         <el-table-column prop="name" label="区域" min-width="150">
           <template #default="{ row }">
             <span style="font-weight:600;color:var(--text-primary)">{{ row.name }}</span>
@@ -433,113 +433,16 @@
       </div>
     </div>
 
-    <!-- 新建区域 -->
-    <el-dialog v-model="zoneDialog" title="新建受保护区域" width="520px">
-      <el-form label-width="90px">
-        <el-form-item label="区域名称"><el-input v-model="form.name" placeholder="如 TS-L1 核心配方区" /></el-form-item>
-        <el-form-item label="目录路径">
-          <el-autocomplete
-            v-model="form.folder_path"
-            style="width:100%"
-            :fetch-suggestions="searchFolders"
-            value-key="path"
-            :trigger-on-focus="false"
-            clearable
-            placeholder="粘贴完整 URL（自动解析）或输入关键字选目录，如 General / Confidential / 01_Technology"
-          >
-            <template #default="{ item }">
-              <span class="mono" style="font-size:12px">{{ item.path }}</span>
-              <el-tag size="small" style="margin-left:8px">
-                {{ { site: '站点', library: '文档库', folder: '文件夹' }[item.object_type] || item.object_type }}
-              </el-tag>
-            </template>
-          </el-autocomplete>
-          <div class="dim" style="font-size:12px;margin-top:4px">
-            支持直接粘贴浏览器地址（含 %20 编码），系统自动转成服务端相对路径
-          </div>
-        </el-form-item>
-        <el-form-item label="链接政策">
-          <el-select v-model="form.link_policy" style="width:100%">
-            <el-option label="禁止任何链接（none）" value="none" />
-            <el-option label="仅指定人链接，收件人须在名单内（people）" value="people" />
-            <el-option label="宽松（组织/任何人链接仍会作为盲区上报）（any）" value="any" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="权限上限">
-          <el-select v-model="form.max_role" style="width:100%">
-            <el-option label="read（只读）" value="read" />
-            <el-option label="write（可编辑）" value="write" />
-            <el-option label="owner（完全控制）" value="owner" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="2" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="zoneDialog = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="createZone">创建</el-button>
-      </template>
-    </el-dialog>
+    <!-- 新建区域（独立子组件） -->
+    <ZoneEditorDialog v-model="zoneDialog" @created="load" />
 
-    <!-- 违规详情抽屉 -->
-    <el-drawer v-model="detailDrawer" title="违规详情" size="440px">
-      <template v-if="detailRow">
-        <div class="detail-block">
-          <div class="detail-label">检测结果</div>
-          <div>
-            <el-tag size="small" :type="sevType(detailRow.severity)" effect="dark">{{ sevLabel(detailRow.severity) }}</el-tag>
-            <el-tag size="small" style="margin-left:6px">{{ typeLabel(detailRow.finding_type) }}</el-tag>
-          </div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">区域</div>
-          <div>{{ detailRow.zone_name }}</div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">资源完整路径</div>
-          <div class="mono" style="word-break:break-all">{{ detailRow.object_path || '—' }}</div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">授权主体</div>
-          <div>
-            {{ detailRow.principal_email || detailRow.principal_name || detailRow.principal_key || '—' }}
-            <span v-if="detailRow.principal_key" class="mono dim">（{{ detailRow.principal_key }}）</span>
-          </div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">权限</div>
-          <div>{{ detailRow.roles || '—' }}</div>
-        </div>
-        <div class="detail-block" v-if="detailRow.link_id">
-          <div class="detail-label">链接</div>
-          <div class="mono">
-            ID {{ detailRow.link_id }} · {{ detailRow.link_type }} /
-            {{ { anonymous: '任何人', organization: '全组织', users: '指定人' }[detailRow.link_scope] || detailRow.link_scope }}
-          </div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">触发规则</div>
-          <div>{{ detailText(detailRow) || '—' }}</div>
-          <div
-            v-for="(v, k) in detailRow.detail"
-            :key="k"
-            class="dim mono"
-            style="font-size:12px;margin-top:4px;word-break:break-all"
-          >{{ k }}: {{ JSON.stringify(v) }}</div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">治理状态</div>
-          <div>
-            <el-tag size="small" :type="govTagType(detailRow.status)">{{ GOV_STATUS[detailRow.status]?.label || detailRow.status }}</el-tag>
-            <span class="dim" style="margin-left:6px">{{ GOV_STATUS[detailRow.status]?.hint }}</span>
-          </div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">核查来源</div>
-          <div>{{ detailRow.check_mode === 'live' ? '实时核查' : '基线核查' }} · {{ fmt(detailRow.checked_at, true) }}</div>
-          <div class="dim mono" style="font-size:12px">{{ detailRow.check_run_id }}</div>
-        </div>
-      </template>
-    </el-drawer>
+    <!-- 违规详情抽屉（独立子组件） -->
+    <FindingActionDrawer
+      v-model="detailDrawer"
+      :finding="detailRow"
+      @mark-status="onDrawerMarkStatus"
+      @remediate="onDrawerRemediate"
+    />
 
     <!-- 清除方案预览 -->
     <el-dialog v-model="planDialog" title="清除方案预览" width="760px">
@@ -598,11 +501,14 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { selectedSite, siteParam, onSiteChanged } from '@/siteState'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, fmt } from '@/api/governance'
 import PageHeader from '@/components/governance/PageHeader.vue'
 import PathText from '@/components/governance/PathText.vue'
+import ZoneEditorDialog from '@/components/governance/ZoneEditorDialog.vue'
+import FindingActionDrawer from '@/components/governance/FindingActionDrawer.vue'
 
 import RiShieldCheckLine from '~icons/ri/shield-check-line'
 import RiShieldKeyholeLine from '~icons/ri/shield-keyhole-line'
@@ -637,19 +543,35 @@ function clearFindingsSelection() {
   selection.value = []
 }
 
-const statusFilter = ref('open')
-const zoneFilter = ref(null)
+const route = useRoute()
+const router = useRouter()
+const initStatus = typeof route.query.status === 'string'
+  ? (route.query.status === 'all' ? '' : route.query.status)
+  : 'open'
+const initZone = typeof route.query.zone === 'string' && route.query.zone !== ''
+  ? (Number.isFinite(Number(route.query.zone)) ? Number(route.query.zone) : route.query.zone)
+  : null
+const statusFilter = ref(initStatus)
+const zoneFilter = ref(initZone)
+const loadingZones = ref(false)
 const loadingFindings = ref(false)
+
+watch([statusFilter, zoneFilter], ([sVal, zVal]) => {
+  const nextQuery = { ...route.query }
+  if (sVal === 'open') delete nextQuery.status
+  else nextQuery.status = sVal || 'all'
+  if (zVal !== null && zVal !== undefined && zVal !== '') nextQuery.zone = String(zVal)
+  else delete nextQuery.zone
+  router.replace({ query: nextQuery }).catch(() => {})
+  loadFindings()
+})
 const checkingAll = ref(false)
 const exporting = ref(false)
 const zoneDialog = ref(false)
-const creating = ref(false)
 const planDialog = ref(false)
 const plan = ref(null)
 const planning = ref(false)
 const applying = ref(false)
-
-const form = ref({ name: '', folder_path: '', link_policy: 'people', max_role: 'write', description: '' })
 
 const severeCount = computed(() =>
   (summary.value?.by_severity?.critical || 0) + (summary.value?.by_severity?.high || 0)
@@ -732,10 +654,12 @@ async function loadTrend() {
 function load() { loadSummary(); loadZones(); loadFindings(); loadTrend() }
 
 async function loadZones() {
+  loadingZones.value = true
   try {
     const data = await api(`/api/zones${siteQuery()}`)
     zones.value = data.zones
   } catch (e) { ElMessage.error(String(e)) }
+  finally { loadingZones.value = false }
 }
 
 async function openAllowlist(row) {
@@ -761,22 +685,7 @@ async function searchCandidates(keyword) {
   finally { allowSearching.value = false }
 }
 
-function normalizePathInput(p) {
-  let s = (p || '').trim()
-  if (/^https?:\/\//i.test(s)) {
-    try { s = new URL(s).pathname } catch {}
-  }
-  try { s = decodeURIComponent(s) } catch {}
-  return s
-}
 
-async function searchFolders(keyword, cb) {
-  try {
-    const params = new URLSearchParams({ ...siteParam(), keyword: keyword || '' })
-    const data = await api(`/api/folders?${params}`)
-    cb(data.folders.map(f => ({ path: f.path, object_type: f.object_type, name: f.name })))
-  } catch { cb([]) }
-}
 
 async function addEntry() {
   const key = (allowKey.value || '').trim()
@@ -868,23 +777,32 @@ async function checkAll() {
   finally { checkingAll.value = false }
 }
 
-async function createZone() {
-  creating.value = true
+async function onDrawerMarkStatus({ finding, status }) {
+  if (!finding?.finding_id) return
   try {
-    await api('/api/zones', {
+    await api('/api/compliance/findings/status', {
       method: 'POST',
-      body: JSON.stringify({
-        ...form.value,
-        folder_path: normalizePathInput(form.value.folder_path),
-        site: selectedSite.value
-      })
+      body: JSON.stringify({ finding_ids: [finding.finding_id], status }),
     })
-    zoneDialog.value = false
-    form.value = { name: '', folder_path: '', link_policy: 'people', max_role: 'write', description: '' }
-    ElMessage.success('区域已创建。建议先"从当前权限导入"生成初始名单')
-    load()
+    ElMessage.success('状态已更新')
+    detailDrawer.value = false
+    loadFindings(); loadSummary()
   } catch (e) { ElMessage.error(String(e)) }
-  finally { creating.value = false }
+}
+
+async function onDrawerRemediate(finding) {
+  if (!finding?.finding_id) return
+  planning.value = true
+  plan.value = null
+  try {
+    plan.value = await api('/api/compliance/remediate', {
+      method: 'POST',
+      body: JSON.stringify({ finding_ids: [finding.finding_id] }),
+    })
+    detailDrawer.value = false
+    planDialog.value = true
+  } catch (e) { ElMessage.error(String(e)) }
+  finally { planning.value = false }
 }
 
 async function zoneCommand(cmd, row) {
@@ -981,11 +899,13 @@ async function exportReport() {
 
 let unsubSite = null
 onMounted(() => {
-  unsubSite = onSiteChanged(() => load())
+  unsubSite = onSiteChanged(() => {
+    zoneFilter.value = null
+    load()
+  })
   if (selectedSite.value) load()
 })
 onUnmounted(() => { unsubSite?.() })
-watch(selectedSite, () => load())
 </script>
 
 <style scoped>

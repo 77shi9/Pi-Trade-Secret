@@ -82,7 +82,7 @@
       </el-card>
 
       <!-- 右：节点授权详情 -->
-      <el-card shadow="never" class="gov-card">
+      <el-card shadow="never" class="gov-card" v-loading="loadingAccess">
         <template #header>
           <div class="card-header-bar">
             <span class="card-title">
@@ -145,6 +145,7 @@
 
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/governance'
 import { siteParam, selectedSite, onSiteChanged } from '@/siteState'
@@ -170,12 +171,25 @@ import RiArchiveLine from '~icons/ri/archive-line'
 const tree = ref(null)
 const access = ref(null)
 const selected = ref(null)
+const route = useRoute()
+const router = useRouter()
 const loading = ref(false)
-const keyword = ref('')
+const loadingAccess = ref(false)
+const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const treeRef = ref(null)
-const onlyUnique = ref(false)
+const onlyUnique = ref(route.query.unique === '1' || route.query.unique === 'true')
 const treeVersion = ref(0)
 const expandedKeys = ref([])
+
+watch([keyword, onlyUnique], ([qVal, uVal]) => {
+  const nextQuery = { ...route.query }
+  const trimmed = String(qVal || '').trim()
+  if (trimmed) nextQuery.q = trimmed
+  else delete nextQuery.q
+  if (uVal) nextQuery.unique = '1'
+  else delete nextQuery.unique
+  router.replace({ query: nextQuery }).catch(() => {})
+})
 
 const treeProps = { value: 'key', label: 'name', children: 'children' }
 
@@ -246,9 +260,11 @@ function onNodeClick(data) {
 }
 
 async function loadAccess(data) {
+  loadingAccess.value = true
   try {
     access.value = await api(`/api/files/access?key=${encodeURIComponent(data.key)}`)
   } catch (e) { ElMessage.error(String(e)) }
+  finally { loadingAccess.value = false }
 }
 
 async function copyFullPath() {
