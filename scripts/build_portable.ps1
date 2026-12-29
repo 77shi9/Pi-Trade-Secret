@@ -1,10 +1,10 @@
-# build_portable.ps1 — Build a self-contained Windows portable (绿色免安装) bundle of s3scope
+# build_portable.ps1 - Build a self-contained Windows portable bundle of s3scope
 #
-# Usage 1 (100% offline, default — bundles your verified conda/venv environment):
+# Usage 1 (100% offline, default - bundles your verified conda/venv environment):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build_portable.ps1
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build_portable.ps1 -PythonEnvDir "D:\Anaconda\envs\s3scope"
 #
-# Usage 2 (lightweight Embeddable Python — pass a locally downloaded embeddable zip):
+# Usage 2 (lightweight Embeddable Python - pass a locally downloaded embeddable zip):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build_portable.ps1 -Mode embed -EmbedZip "C:\Downloads\python-3.11.9-embed-amd64.zip"
 #
 # Optional flags:
@@ -55,7 +55,7 @@ function Step([string]$msg) {
 $WebDir  = Join-Path $RepoDir "web"
 $WebDist = Join-Path $WebDir "dist"
 if (-not $SkipWebBuild) {
-    Step "构建前端生产包 (web/dist)"
+    Step "Building Vue frontend (web/dist)"
     Push-Location $WebDir
     try {
         & npm run build
@@ -65,11 +65,11 @@ if (-not $SkipWebBuild) {
     }
 }
 if (-not (Test-Path (Join-Path $WebDist "index.html"))) {
-    throw "未找到 web\dist\index.html，请先构建前端或去掉 -SkipWebBuild。"
+    throw "web\dist\index.html not found. Run npm run build or omit -SkipWebBuild."
 }
 
 # 2. Clean staging directory
-Step "初始化绿色版目录: $BundleDir"
+Step "Preparing portable directory: $BundleDir"
 if (Test-Path $BundleDir) {
     Remove-Item -Path $BundleDir -Recurse -Force
 }
@@ -79,13 +79,13 @@ New-Item -ItemType Directory -Force -Path (Join-Path $BundleDir "output\logs") |
 New-Item -ItemType Directory -Force -Path (Join-Path $BundleDir "backups") | Out-Null
 
 # 3. Copy clean runtime Python packages & frontend dist
-Step "复制后端代码、前端产物与启动脚本"
+Step "Copying backend code, frontend dist, launcher, and usage guide"
 $CodeDirs = @("core", "scan", "query", "compliance", "remediate", "store", "server")
 foreach ($d in $CodeDirs) {
     $src = Join-Path $RepoDir $d
     $dst = Join-Path $BundleDir $d
     & robocopy $src $dst /E /XD "__pycache__" ".pytest_cache" /XF "*.pyc" "*.pyo" /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "robocopy 复制 $d 失败 (exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $d (exit $LASTEXITCODE)" }
 }
 
 foreach ($f in @("cli.py", "README.md", "requirements.txt")) {
@@ -104,43 +104,22 @@ if (Test-Path $UserGuide) {
 
 $WebDistDest = Join-Path $BundleDir "web\dist"
 & robocopy $WebDist $WebDistDest /E /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy 复制 web\dist 失败 (exit $LASTEXITCODE)" }
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed for web\dist (exit $LASTEXITCODE)" }
 
 Copy-Item -Path (Join-Path $RepoDir "scripts\start_s3scope.bat") `
-          -Destination (Join-Path $BundleDir "启动s3scope.bat") -Force
+          -Destination (Join-Path $BundleDir "Start-s3scope.bat") -Force
 
-$UsageText = @"
-s3scope 绿色便携版使用说明（$Version）
-======================================
-
-1. 快速启动
-   直接双击「启动s3scope.bat」即可。
-   - 程序会自动检测端口（默认 8000，被占用时自动顺延至 8001–8010）。
-   - 服务就绪后会自动用默认浏览器打开管理界面。
-   - 请保持黑色命令行窗口打开；关闭窗口即停止服务。
-
-2. 数据与日志位置（均位于当前文件夹内，整包拷贝即可迁移）
-   - 数据库文件：data\governance.sqlite3
-   - 登录缓存  ：.cache\msal_cache.bin
-   - 运行日志  ：output\logs\server.log（单文件 5MB 自动轮转，保留 5 份）
-   - 备份目录  ：backups\
-
-3. 常用启动参数（可在 PowerShell 中传入）
-   - 指定端口      ：.\启动s3scope.bat --port 8080
-   - 不自动开浏览器：.\启动s3scope.bat --no-browser
-   - 指定数据库路径：.\启动s3scope.bat --db D:\path\to\governance.sqlite3
-
-4. 常见问题
-   - 首次扫描或实时核查会弹出 Microsoft 登录窗口，登录完成后自动缓存令牌。
-   - 若遇到异常，请将 output\logs\server.log 发给管理员排查。
-"@
-Set-Content -Path (Join-Path $BundleDir "使用说明.txt") -Value $UsageText -Encoding UTF8
+$UsageTemplate = Join-Path $RepoDir "scripts\PORTABLE_USAGE.txt"
+if (Test-Path $UsageTemplate) {
+    Copy-Item -Path $UsageTemplate `
+              -Destination (Join-Path $BundleDir "README_PORTABLE.txt") -Force
+}
 
 # 4. Bundle Python runtime
 if ($Mode -eq "embed") {
-    Step "使用本地 Embeddable Python 包并安装运行依赖"
+    Step "Bundling local Embeddable Python and installing runtime dependencies"
     if ([string]::IsNullOrWhiteSpace($EmbedZip) -or (-not (Test-Path $EmbedZip))) {
-        throw "embed 模式请通过 -EmbedZip 指定已下载的 Windows embeddable zip 文件路径；或改用默认 -Mode env 纯离线打包当前环境。"
+        throw "embed mode requires -EmbedZip pointing to a downloaded Windows embeddable zip, or use default -Mode env."
     }
 
     New-Item -ItemType Directory -Force -Path $PythonDest | Out-Null
@@ -148,7 +127,7 @@ if ($Mode -eq "embed") {
 
     # Configure python3XX._pth so bundled python finds app root (..) and Lib\site-packages
     $PthFile = Get-ChildItem -Path $PythonDest -Filter "python*._pth" | Select-Object -First 1
-    if (-not $PthFile) { throw "未在 $PythonDest 中找到 python*._pth" }
+    if (-not $PthFile) { throw "python*._pth not found under $PythonDest" }
 
     $pthLines = Get-Content -Path $PthFile.FullName | ForEach-Object {
         if ($_ -match '^\s*#\s*import\s+site\s*$') { "import site" } else { $_ }
@@ -193,13 +172,13 @@ if ($Mode -eq "embed") {
         $pipArgs += @("--no-index", "--find-links", $WheelDir)
     }
 
-    Write-Host "运行: $HostPython $($pipArgs -join ' ')"
+    Write-Host "Running: $HostPython $($pipArgs -join ' ')"
     & $HostPython @pipArgs
     if ($LASTEXITCODE -ne 0) {
-        throw "pip 安装绿色版依赖失败 (exit $LASTEXITCODE)。若处于离线环境，请改用 -Mode env 或提供 -WheelDir。"
+        throw "pip install failed (exit $LASTEXITCODE). For offline builds, use -Mode env or provide -WheelDir."
     }
 } else {
-    Step "纯离线模式：复制本地已验证 Python 环境到绿色包"
+    Step "Offline mode: copying local verified Python environment"
     if ([string]::IsNullOrWhiteSpace($PythonEnvDir)) {
         if ($env:CONDA_PREFIX) {
             $PythonEnvDir = $env:CONDA_PREFIX
@@ -209,18 +188,18 @@ if ($Mode -eq "embed") {
         }
     }
     if (-not (Test-Path (Join-Path $PythonEnvDir "python.exe"))) {
-        throw "在 $PythonEnvDir 下未找到 python.exe，请先 conda activate s3scope/ts-governance 或通过 -PythonEnvDir 指定环境目录。"
+        throw "python.exe not found under $PythonEnvDir. Activate your conda env or pass -PythonEnvDir."
     }
-    Write-Host "源环境: $PythonEnvDir"
+    Write-Host "Source env: $PythonEnvDir"
     & robocopy $PythonEnvDir $PythonDest /E /XD "__pycache__" ".pytest_cache" "share\doc" /XF "*.pyc" "*.pyo" "*.pdb" /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "robocopy 复制 Python 环境失败 (exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed while copying Python env (exit $LASTEXITCODE)" }
 }
 
 # 5. Self-contained import smoke test using the bundled python.exe
-Step "自检绿色版内置 Python 导入"
+Step "Running portable Python import smoke check"
 $BundledPy = Join-Path $PythonDest "python.exe"
 if (-not (Test-Path $BundledPy)) {
-    throw "未找到绿色版内置 python.exe: $BundledPy"
+    throw "Bundled python.exe not found: $BundledPy"
 }
 
 $prevHome = $env:S3SCOPE_HOME
@@ -231,7 +210,7 @@ Push-Location $BundleDir
 try {
     & $BundledPy -c "import fastapi, uvicorn, msal, httpx, openpyxl, pandas, server.app, core.paths; assert core.paths.web_dist_dir().joinpath('index.html').is_file(); print('PORTABLE_SMOKE_OK')"
     if ($LASTEXITCODE -ne 0) {
-        throw "绿色版内置 Python 导入自检失败 (exit $LASTEXITCODE)"
+        throw "Portable Python smoke check failed (exit $LASTEXITCODE)"
     }
 } finally {
     Pop-Location
@@ -241,15 +220,15 @@ try {
 
 # 6. Compress into portable zip
 if (-not $NoZip) {
-    Step "打包压缩为 $ZipPath"
+    Step "Compressing portable bundle to $ZipPath"
     if (Test-Path $ZipPath) { Remove-Item -Path $ZipPath -Force }
     Compress-Archive -Path $BundleDir -DestinationPath $ZipPath -CompressionLevel Optimal
     $sizeMb = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
     Write-Host ""
-    Write-Host "[OK] 绿色版打包完成！" -ForegroundColor Green
-    Write-Host "     解压目录 : $BundleDir"
-    Write-Host "     分发压缩包: $ZipPath ($sizeMb MB)"
+    Write-Host "[OK] Portable build complete!" -ForegroundColor Green
+    Write-Host "     Staged dir : $BundleDir"
+    Write-Host "     Output zip : $ZipPath ($sizeMb MB)"
 } else {
     Write-Host ""
-    Write-Host "[OK] 绿色版目录构建完成（已跳过 zip 压缩）：$BundleDir" -ForegroundColor Green
+    Write-Host "[OK] Portable directory staged (zip skipped): $BundleDir" -ForegroundColor Green
 }

@@ -1,0 +1,23 @@
+s3scope 绿色便携版使用说明
+==========================
+
+1. 快速启动
+   直接双击「Start-s3scope.bat」即可。
+   - 程序会自动检测端口（默认 8000，被占用时自动顺延至 8001–8010）。
+   - 服务就绪后会自动用默认浏览器打开管理界面。
+   - 请保持黑色命令行窗口打开；关闭窗口即停止服务。
+
+2. 数据与日志位置（均位于当前文件夹内，整包拷贝即可迁移）
+   - 数据库文件：data\governance.sqlite3
+   - 登录缓存  ：.cache\msal_cache.bin
+   - 运行日志  ：output\logs\server.log（单文件 5MB 自动轮转，保留 5 份）
+   - 备份目录  ：backups\
+
+3. 常用启动参数（可在 PowerShell 中传入）
+   - 指定端口      ：.\Start-s3scope.bat --port 8080
+   - 不自动开浏览器：.\Start-s3scope.bat --no-browser
+   - 指定数据库路径：.\Start-s3scope.bat --db D:\path\to\governance.sqlite3
+
+4. 常见问题
+   - 首次扫描或实时核查会弹出 Microsoft 登录窗口，登录完成后自动缓存令牌。
+   - 若遇到异常，请将 output\logs\server.log 发给管理员排查。
