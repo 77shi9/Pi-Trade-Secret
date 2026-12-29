@@ -21,12 +21,14 @@ from urllib.parse import urlsplit
 
 import msal
 
+from core.paths import data_root, default_cache_path
+
 LOGGER = logging.getLogger("s3scope.auth")
 
-BASE_DIR = Path(__file__).resolve().parents[1]
+BASE_DIR = data_root()
 DEFAULT_CLIENT_ID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"  # Microsoft Graph PowerShell public client
 DEFAULT_TENANT_ID = "organizations"
-DEFAULT_CACHE_PATH = BASE_DIR / ".cache" / "msal_cache.bin"
+DEFAULT_CACHE_PATH = default_cache_path()
 SHAREPOINT_HOST_SUFFIX = ".sharepoint.com"
 WRITE_GRAPH_SCOPES = ("Sites.Read.All", "Files.ReadWrite.All")
 

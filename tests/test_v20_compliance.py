@@ -70,8 +70,9 @@ class ComplianceTestBase(unittest.TestCase):
 
 class SchemaV5Test(ComplianceTestBase):
     def test_schema_version_and_tables(self):
+        from store.schema import SCHEMA_VERSION
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        self.assertEqual(version, 7)
+        self.assertEqual(version, SCHEMA_VERSION)
         for table in ("protected_zones", "zone_allowlist", "compliance_findings",
                       "compliance_check_runs", "compliance_seen"):
             self.conn.execute(f"SELECT COUNT(*) FROM {table}")

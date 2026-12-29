@@ -18,6 +18,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from core.paths import web_dist_dir
 from store.schema import connect, init_schema
 
 from .routers import compliance, onenote, remediate, scan
@@ -52,7 +53,7 @@ def create_app(
     app.include_router(remediate.router)
 
     # Serve built Vue SPA if present (with History-mode fallback, excluding /api/*)
-    web_dist = (Path(__file__).resolve().parents[1] / "web" / "dist").resolve()
+    web_dist = web_dist_dir().resolve()
     index_file = web_dist / "index.html"
     if web_dist.exists() and index_file.is_file():
         @app.get("/{full_path:path}", include_in_schema=False)
