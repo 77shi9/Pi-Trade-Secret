@@ -187,11 +187,34 @@ if ($Mode -eq "embed") {
             $PythonEnvDir = Split-Path -Parent $cmd.Source
         }
     }
+
+    # Guard against accidentally copying an entire Anaconda/Miniconda base root
+    $hasEnvsDir = Test-Path (Join-Path $PythonEnvDir "envs")
+    if ($hasEnvsDir -and ($PythonEnvDir -notmatch '\\envs\\')) {
+        $autoPicked = $null
+        foreach ($candName in @("ts-governance", "s3scope")) {
+            $candPath = Join-Path (Join-Path $PythonEnvDir "envs") $candName
+            if (Test-Path (Join-Path $candPath "python.exe")) {
+                $autoPicked = $candPath
+                break
+            }
+        }
+        if ($autoPicked) {
+            Write-Host "[INFO] Detected Conda base root ($PythonEnvDir); auto-selected env: $autoPicked" -ForegroundColor Yellow
+            $PythonEnvDir = $autoPicked
+        } else {
+            $avail = Get-ChildItem (Join-Path $PythonEnvDir "envs") -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+            $availList = if ($avail) { $avail -join ", " } else { "(none found)" }
+            throw "Refusing to copy Conda base root ($PythonEnvDir). Pass -PythonEnvDir pointing to a dedicated env. Found envs: $availList"
+        }
+    }
+
     if (-not (Test-Path (Join-Path $PythonEnvDir "python.exe"))) {
         throw "python.exe not found under $PythonEnvDir. Activate your conda env or pass -PythonEnvDir."
     }
     Write-Host "Source env: $PythonEnvDir"
-    & robocopy $PythonEnvDir $PythonDest /E /XD "__pycache__" ".pytest_cache" "share\doc" /XF "*.pyc" "*.pyo" "*.pdb" /NFL /NDL /NJH /NJS /NP | Out-Null
+    Write-Host "Copying Python env with robocopy /MT:8 (typically 30-90s, please wait)..."
+    & robocopy $PythonEnvDir $PythonDest /E /MT:8 /XD "__pycache__" ".pytest_cache" "share\doc" "envs" "pkgs" /XF "*.pyc" "*.pyo" "*.pdb" /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed while copying Python env (exit $LASTEXITCODE)" }
 }
 
