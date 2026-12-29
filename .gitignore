@@ -2,6 +2,8 @@ __pycache__/
 .cache/
 data/
 output/
+backups/
+dist/
 *.sqlite3
 
 web/node_modules/
