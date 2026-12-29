@@ -1,4 +1,4 @@
-# Round 64 — Windows 绿色免安装版打包流水线落地
+﻿# Round 64 — Windows 绿色免安装版打包流水线落地
 
 ## 本轮做了什么
 
@@ -52,3 +52,52 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_portable.ps1 -Mode embe
 ## 用户回复区
 
 （请在此粘贴打包输出或反馈结果）
+PS C:\Python_Projects\Pi\Pi-Trade-Secret> powershell -ExecutionPolicy Bypass -File .\scripts\build_portable.ps1 -Version "v22.8"
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:68 char:53
++ ...  "æœªæ‰¾åˆ° web\dist\index.htmlï¼Œè¯·å…ˆæž„å»ºå‰ç«¯æˆ–åŽ»æŽ‰ -SkipWe ...
++                                                ~~~~~~~~~~~~~~~~~~
+Unexpected token 'å»ºå‰ç«¯æˆ–åŽ»æŽ‰' in expression or statement.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:118 char:5
++    - ç¨‹åºä¼šè‡ªåŠ¨æ£€æµ‹ç«¯å£ï¼ˆé»˜è®¤ 8000ï¼Œè¢«å ç”¨æ—¶è‡ªåŠ¨é¡ ...
++     ~
+Missing expression after unary operator '-'.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:118 char:6
++    - ç¨‹åºä¼šè‡ªåŠ¨æ£€æµ‹ç«¯å£ï¼ˆé»˜è®¤ 8000ï¼Œè¢«å ç”¨æ—¶è‡ªåŠ¨é¡ ...
++      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Unexpected token 'ç¨‹åºä¼šè‡ªåŠ¨æ£€æµ‹ç«¯å£ï¼ˆé»˜è®¤' in expression or statement.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:120 char:5
++    - è¯·ä¿é»‘è‰²å‘½ä»¤è¡Œçª—å£æ‰“å¼€ï¼›å…³é—çª—å£å³åœæ¢æœå ...
++     ~
+Missing expression after unary operator '-'.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:120 char:6
++    - è¯·ä¿é»‘è‰²å‘½ä»¤è¡Œçª—å£æ‰“å¼€ï¼›å…³é—çª—å£å³åœæ¢æœå ...
++      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Unexpected token 'è¯·ä¿é»‘è‰²å‘½ä»¤è¡Œçª—å£æ‰“å¼€ï¼›å…³é—çª—å£å³åœæ¢æœåŠ¡ã€‚
+2. æ•°æ®ä¸Žæ—¥å¿—ä½ç½®ï¼ˆåäºŽå½“å‰æ–‡ä»¶å¤¹å†…ï¼Œæ•´åŒ…æ‹·è´³å¯è¿ç§»ï¼‰' in expression or statement.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:123 char:5
++    - æ•°æ®åº“æ–‡ä»¶ï¼šdata\governance.sqlite3
++     ~
+Missing expression after unary operator '-'.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:123 char:6
++    - æ•°æ®åº“æ–‡ä»¶ï¼šdata\governance.sqlite3
++      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Unexpected token 'æ•°æ®åº“æ–‡ä»¶ï¼šdata\governance.sqlite3
+   - ç™»å½•ç¼“å˜' in expression or statement.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:125 char:5
++    - è¿¡Œæ—¥å¿—  ï¼šoutput\logs\server.logï¼ˆå•æ–‡ä»¶ 5MB è‡ªåŠ¨è½ ...
++     ~
+Missing expression after unary operator '-'.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:125 char:6
++    - è¿¡Œæ—¥å¿—  ï¼šoutput\logs\server.logï¼ˆå•æ–‡ä»¶ 5MB è‡ªåŠ¨è½ ...
++      ~~~~~~~~~~~~
+Unexpected token 'è¿¡Œæ—¥å¿—' in expression or statement.
+At C:\Python_Projects\Pi\Pi-Trade-Secret\scripts\build_portable.ps1:126 char:5
++    - å¤‡ä»½ç›®å½•  ï¼šbackups\
++     ~
+Missing expression after unary operator '-'.
+Not all parse errors were reported.  Correct the reported errors and try again.
+    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : UnexpectedToken
+
+
+    分析这个错误
