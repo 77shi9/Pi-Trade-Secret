@@ -61,3 +61,17 @@ python -m server
 ## 用户回复区
 
 （请在此粘贴命令输出或反馈结果）
+======================================================================
+FAIL: test_schema_version_and_tables (test_v20_compliance.SchemaV5Test.test_schema_version_and_tables)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Python_Projects\Pi\Pi-Trade-Secret\tests\test_v20_compliance.py", line 74, in test_schema_version_and_tables
+    self.assertEqual(version, 7)
+AssertionError: 8 != 7
+
+----------------------------------------------------------------------
+Ran 187 tests in 16.702s
+
+FAILED (failures=1)
+
+前端无问题
